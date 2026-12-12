@@ -1,0 +1,10 @@
+.env*
+*.sqlite*
+*.db*
+*.log
+*.zip
+__pycache__/
+.ruff_cache/
+*.pyc
+.admin-password
+data/

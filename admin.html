@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<title>Gift Battle · Управление</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 18px 70px;background:#101117;color:#f8f8ff;max-width:980px;font:15px/1.5 system-ui,sans-serif;color-scheme:dark}
+[hidden]{display:none!important}h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,4vw,32px);letter-spacing:-.9px}h2{font-size:19px;margin-bottom:12px}a{color:#cdbbff;text-decoration:none}
+button,input,select{background:#292b3d;color:inherit;border:1px solid #393a4c;border-radius:12px;font:inherit;padding:10px 12px;min-width:0}button{font-weight:620;cursor:pointer}button:hover{filter:brightness(1.2)}
+small,p,label{color:#b3b6ca;font-size:14px}.main{display:block;width:100%;margin-top:16px;background:#8054ef;border-color:#a488f5}
+header,.row,.buttons{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{margin-bottom:26px;font-size:18px;font-weight:750}.badge{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:11px;color:#fff;background:linear-gradient(130deg,#a77aff,#6538ee);margin-right:8px}
+section,.stat,dialog{padding:18px;background:#1a1b25;border-radius:20px;border:1px solid #2e303f}
+dialog::backdrop{background:#080913c9;backdrop-filter:blur(6px)}
+#login,dialog{width:min(410px,95%);color:inherit;padding:24px}#login{margin:11vh auto 0}#login h1{margin-bottom:8px}
+label{display:block;margin-top:16px}input,select{margin-top:5px;width:100%;color:white}input:focus{outline:2px solid #af90ff}
+section{margin-top:15px}#stats,.columns{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}#stats{margin-top:20px}.columns{grid-template-columns:1fr 1fr;align-items:start}
+.stat strong{font-size:26px;display:block;margin-top:6px;overflow-wrap:anywhere}
+.log,.entry{padding:12px 0;border-top:1px solid #313242;overflow-wrap:anywhere}.entry:last-child,.log:last-child{padding-bottom:0}
+.entry button{font-size:14px}.good{color:#82e8c1;background:#1b3d36;border-color:#25544c}.closed{color:#ffc089;background:#462f27;border-color:#614035}
+#search{display:flex;gap:6px;margin:12px 0 16px}#search input{margin:0}
+#notice:not(:empty),#warn:not(:empty){position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#453d60;border-radius:15px;width:max-content;max-width:90%;padding:14px;z-index:5;box-shadow:0 6px 30px #0005}
+#warn:not(:empty){position:static;transform:none;width:auto;color:#ffd2d2;margin-top:12px;padding:8px}
+@media(max-width:680px){#stats{grid-template-columns:repeat(2,1fr);gap:8px}.columns{grid-template-columns:1fr;gap:0}body{padding:17px 12px 60px}.stat{padding:14px}section{padding:15px}.stat strong{font-size:22px}#login{padding:20px}}
+</style></head>
+<body>
+<header><div><span class="badge">✦</span>Gift Battle</div><a id="back" href="/">← К игре</a></header>
+<section id="login"><h1>Панель администратора</h1><p id="scope"></p><form id="credentials"><label>Пароль<input required type="password" maxlength="256" id="password" autocomplete="current-password"></label><button class="main">Войти</button></form></section>
+<main hidden id="board"><div class="row"><h1>Управление</h1><div class="buttons"><button id="refresh">Обновить</button><button id="exit">Выйти</button></div></div>
+<p id="info"></p><div id="stats"></div><div class="columns"><section><h2>Игроки</h2>
+<form id="search"><input aria-label="ID игрока" type="search" inputmode="numeric" placeholder="Поиск по ID" maxlength="18" pattern="[0-9]*" id="query"><button>Найти</button></form><div id="players"></div><small id="limit"></small>
+</section><section><h2>Игры и кейсы</h2><p>Нажми на статус, чтобы изменить доступ.</p><div id="modes"></div></section></div>
+<section><h2>Журнал изменений</h2><div id="log"></div></section></main>
+<dialog id="edit"><form id="adjust"><h2 id="who"></h2><p id="funds"></p>
+<label>Действие<select id="sign"><option value="1">Начислить</option><option value="-1">Списать</option></select></label>
+<label>Сумма в игровых звёздах<input id="amount" type="number" min="1" max="1000000" required inputmode="numeric"></label>
+<label>Причина для журнала и игрока<input id="reason" required minlength="3" maxlength="100"></label>
+<div id="warn" role="alert"></div><button class="main">Проверить и подтвердить</button>
+<button type="button" style="width:100%;margin-top:8px" id="cancel">Отмена</button></form></dialog>
+<div id="notice" role="status"></div>
+<script>
+const demo=__DEMO__, $=id=>document.getElementById(id)
+$('back').hidden=!demo
+$('info').textContent=$('scope').textContent=demo?'Данные текущей игровой комнаты':'Mechagram · Внутренний баланс Gift Battle'
+let token='',busy=false,timer,selected,demoKey=''
+try{demoKey=sessionStorage.getItem('giftDemo')||''}catch{}
+const ref=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+function note(msg){clearTimeout(timer);$('notice').textContent=msg;timer=setTimeout(()=>$('notice').textContent='',4500)}
+function lock(){token='';$('board').hidden=true;$('login').hidden=false;$('edit').close();$('query').value='';$('credentials').reset();for(let id of ['players','stats','log','modes'])$(id).replaceChildren()}
+async function request(op,other={}){
+ const headers={'Content-Type':'application/json'}
+ if(token)headers['X-GB-Session']='Bearer '+token
+ const r=await fetch('/api/admin',{method:'POST',headers,body:JSON.stringify({op,demoKey,search:$('query').value,...other})})
+ const data=await r.json()
+ if(r.status===401||r.status===409)lock()
+ if(!r.ok)throw Error(data.error||'Ошибка запроса')
+ return data
+}
+async function task(fn){
+ if(busy)return
+ busy=true;note('');$('warn').textContent=''
+ try{await fn()}catch(err){
+ const msg=err.message||'Нет связи с сервером'
+ if($('edit').open)$('warn').textContent=msg
+ else note(msg)
+ }finally{busy=false}
+}
+function node(type,txt,cls=''){
+ const e=document.createElement(type);e.textContent=txt;e.className=cls;return e
+}
+function row(name,button,action,style=''){
+ const line=node('div','','row entry'),b=node('button',button,style)
+ b.onclick=action;line.append(name,b);return line
+}
+function render(data){
+ $('login').hidden=true;$('board').hidden=false
+ for(let id of ['players','stats','log','modes'])$(id).replaceChildren()
+ data.totals.forEach((v,i)=>{
+ const el=node('div','','stat')
+ el.append(node('small',['Игроков','На счетах, ⭐','Раундов игроков','Открытых батлов'][i]),node('strong',v.toLocaleString('ru-RU')))
+ $('stats').append(el)
+ })
+ for(const p of data.players){
+ const name=node('div','')
+ name.append(node('b','ID '+p.uid+' · '+p.balance+' ⭐'),node('br',''),node('small','Раундов · '+p.rounds))
+ $('players').append(row(name,'Баланс',()=>{
+ selected=p;$('adjust').reset();$('warn').textContent='';$('who').textContent='Баланс · ID '+p.uid;$('funds').textContent='Сейчас '+p.balance+' ⭐';$('edit').showModal()
+ }))
+ }
+ $('limit').textContent=data.players.length===50?'Показаны первые 50. Уточни ID.':data.players.length?'':'Игроки не найдены.'
+ for(const [mode,label] of Object.entries(data.modes)){
+ const off=data.disabled.includes(mode)
+ $('modes').append(row(node('span',label),off?'На паузе':'Доступно',()=>{
+ if(confirm((off?'Включить ': 'Приостановить ')+label+'?'))task(async()=>{render(await request('toggle',{mode,enabled:off,ref:ref()}));note('Доступ обновлён')})
+ },off?'closed':'good'))
+ }
+ if(!data.log.length)$('log').append(node('p','Изменений пока нет.'))
+ for(const item of data.log){const line=node('div',item.detail,'log');line.append(node('br',''),node('small',new Date(item.created.replace(' ','T')+'Z').toLocaleString('ru-RU')));$('log').append(line)}
+}
+$('credentials').onsubmit=e=>{e.preventDefault();task(async()=>{
+ const password=$('password').value;$('password').value=''
+ token=(await request('login',{password})).token
+ render(await request('view'))
+})}
+$('exit').onclick=()=>task(async()=>{try{await request('logout')}finally{lock()}})
+$('refresh').onclick=()=>task(async()=>render(await request('view')))
+$('search').onsubmit=e=>{e.preventDefault();$('refresh').click()}
+$('cancel').onclick=()=>$('edit').close()
+$('adjust').onsubmit=e=>{e.preventDefault();task(async()=>{
+ const amount=+$('amount').value*+$('sign').value,reason=$('reason').value.trim(),uid=selected.uid
+ if(!confirm('ID '+uid+' · '+selected.balance+' ⭐ → '+(selected.balance+amount)+' ⭐\n'+reason+'\nПодтвердить изменение?'))return
+ render(await request('balance',{uid,amount,reason,ref:ref()}))
+ $('edit').close();note('Баланс обновлён')
+})}
+window.addEventListener('pagehide',lock)
+</script></body></html>

@@ -1,0 +1,10 @@
+*
+!*.py
+!*.md
+!*.html
+!art.js
+!gifts.json
+!media/
+!media/**
+!.dockerignore
+!Dockerfile
