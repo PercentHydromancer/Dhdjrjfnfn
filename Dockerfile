@@ -6,4 +6,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BATTLE_DB=/data/gift.sqlite GUE
 USER gift
 RUN python -m unittest -q
 EXPOSE 3000
-CMD ["python","server.py"]
+# Only the mount initializer adjusts ownership. The application always runs as gift.
+USER 0
+ENTRYPOINT ["/usr/local/bin/python", "-I", "/app/init_volume.py"]

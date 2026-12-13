@@ -195,6 +195,9 @@ class Web(Handler):
 
 
 def start(path, api=None, token=None):
+    with closing_db(path) as game:
+        with game.transaction():
+            game.db.execute("CREATE TABLE IF NOT EXISTS storage_check(id INTEGER PRIMARY KEY)")
     if not token and os.getenv("GB_GUEST") != "1":
         raise SystemExit("Set BOT_TOKEN and MINI_APP_URL")
     http = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "3000"))), Web)

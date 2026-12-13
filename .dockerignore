@@ -8,3 +8,4 @@
 !media/**
 !.dockerignore
 !Dockerfile
+!railway.json

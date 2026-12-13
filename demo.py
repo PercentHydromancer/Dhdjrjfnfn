@@ -192,6 +192,8 @@ class Handler(AdminHandler):
                 "accounts.py",
                 "server.py",
                 "test_server.py",
+                "init_volume.py",
+                "railway.json",
                 "Dockerfile",
                 ".dockerignore",
                 "gifts.json",
