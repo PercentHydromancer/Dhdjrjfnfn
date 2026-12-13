@@ -387,6 +387,13 @@ dialog.spin9{width:min(94vw,630px);text-align:center;padding:15px}
 .packs [aria-pressed=true]{background:#6840cb}.identity h3,.person9 b{overflow-wrap:anywhere}
 #payForm input{min-width:0;color:white}#payForm p{font-size:14px;margin-bottom:16px}
 #live[hidden]{display:none}
+#welcome{padding:0;text-align:center;border:1px solid #68499b;background:linear-gradient(165deg,#361545,#171325 76%);color:white}
+#welcome::backdrop{background:#070710dc;backdrop-filter:blur(9px)}
+#welcome img{width:100%;height:auto;display:block}
+#welcome section{padding:21px}
+#welcome h2{font-size:clamp(20px,5vw,25px);line-height:1.13}
+#welcome p{font-size:15px;color:#d4cbeb;margin:12px auto 20px;max-width:330px}
+#welcome button{width:100%;background:linear-gradient(100deg,#a651f8,#6844f9);color:white;font-size:16px;min-height:49px}
 </style></head>
 <body>
 <header><div class="wrap top">
@@ -398,6 +405,12 @@ dialog.spin9{width:min(94vw,630px);text-align:center;padding:15px}
 <aside id="live" hidden><strong>LIVE</strong><div id="liveTrack"></div></aside><main id="app" tabindex="-1" style="outline:none"></main>
 <footer><span class="status9" id="status9"></span><a href="/gift-battle.zip" download>Скачать исходники <span id="download"></span></a></footer>
 </div>
+<dialog id="welcome" aria-labelledby="welcomeTitle">
+<img width="1672" height="941" alt="Gift Battle" data-src="/media/welcome.png">
+<section><h2 id="welcomeTitle">Добро пожаловать!</h2>
+<p>Открывай кейсы, собирай подарки и участвуй в батлах один на один. В батле все подарки достаются победителю.</p>
+<form method="dialog"><button>Открыть Gift Battle</button></form></section>
+</dialog>
 <dialog id="modal" aria-labelledby="modalName"></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="/art.js"></script>
@@ -1054,6 +1067,13 @@ async function send(cmd='',player=uid){
   }
   try{sessionStorage.setItem('giftPlayer',String(uid))}catch{}
   render()
+  if(state.guest&&!pref('welcomeSeen','')&&!modal.open&&!next.clip&&!next.flight&&!cmd){
+   const welcome=$('#welcome'),banner=welcome.querySelector('img')
+   banner.onerror=()=>banner.hidden=true
+   banner.src=banner.dataset.src
+   welcome.onclose=()=>save('welcomeSeen','1')
+   welcome.showModal()
+  }
  }catch(err){
   if(modal.open)modal.close()
   toast('Связь прервалась. Обнови страницу и проверь историю.')

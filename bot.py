@@ -22,7 +22,7 @@ from prizes import DROPS
 ROOT = Path(__file__).parent
 UPDATES = ["message", "callback_query", "pre_checkout_query"]
 COMMANDS = {
-    "start": "Меню",
+    "start": "Открыть Gift Battle",
     "cases": "Кейсы и шансы",
     "profile": "Профиль",
     "inventory": "Инвентарь",
@@ -229,6 +229,8 @@ class Bot:
             if not isinstance(text, str):
                 return
             cmd = command(text)
+            if cmd.split()[0].lower().split("@")[0] == "/start":
+                cmd = "/start"
             action = action_key(uid, msg, cb, cmd)
             args = cmd.split()
             try:
@@ -280,7 +282,7 @@ class Bot:
                 "/cases": "catalog.jpg",
                 "/case": "catalog.jpg",
                 "/collection": "gift5.png",
-                "/start": "gb.png",
+                "/start": "welcome.png",
                 "/games": "games.jpg",
             }.get(cmd)
             if cmd == "/crash" and self.game.motion(user):

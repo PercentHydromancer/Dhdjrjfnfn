@@ -1,3 +1,5 @@
+import os
+
 from payments import PACKS
 from prizes import MAX_VALUE, MULT, RULES, catalog, item_name
 
@@ -10,6 +12,9 @@ def keyboard(game, uid, cmd, action=None):
         rows.append([{"text": t, "callback_data": c} for t, c in buttons])
 
     name = cmd.split()[0].lower() if cmd.split() else "/start"
+    if name == "/start":
+        url = os.getenv("MINI_APP_URL") or "https://gift-battle-production.up.railway.app/"
+        return {"inline_keyboard": [[{"text": "Открыть Gift Battle", "web_app": {"url": url}}]]}
     balance = game.balance(uid)
     drop = game.drop(uid, action) if action else None
     show = game.show(uid, game.clip(uid, action)) if action else None
@@ -34,7 +39,7 @@ def keyboard(game, uid, cmd, action=None):
             else ("Включить анимации", "/motion 1")
         )
         add(("Помощь с оплатой", "/paysupport"))
-    if name in ("/profile", "/history", "/rounds", "/balance", "/start"):
+    if name in ("/profile", "/history", "/rounds", "/balance"):
         add(("🟢 Вывод", "/withdraw"), ("🔵 Пополнить", "/deposit"))
         add(("История", "/history"), ("Раунды", "/rounds"))
         add(("🎒 Инвентарь", "/inventory"))

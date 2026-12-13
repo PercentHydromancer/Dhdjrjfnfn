@@ -179,6 +179,24 @@ class Integration(TestCase):
         }
         self.bot.batch([u])
 
+    @patch.dict("os.environ", {"MINI_APP_URL": "https://example.org/game"})
+    def test_welcome(self):
+        for i, text in enumerate(("/start", "/start invite", "/start@GiftBattleBot"), 1):
+            self.bot.process(dict(event(5, text, i), update_id=i))
+        rows = self.g.db.execute("SELECT body FROM outbox").fetchall()
+        self.assertEqual(len(rows), 3)
+        for row in rows:
+            method, fields = json.loads(row[0])
+            deliver(self.api, method, fields)
+            self.assertEqual(self.api.call.call_args.args, ("sendPhoto",))
+            args = self.api.call.call_args.kwargs
+            self.assertEqual(args["clip"].name, "welcome.png")
+            self.assertIn("Добро пожаловать", args["caption"])
+            self.assertEqual(
+                args["reply_markup"]["inline_keyboard"],
+                [[{"text": "Открыть Gift Battle", "web_app": {"url": "https://example.org/game"}}]],
+            )
+
     def test_invoice(self):
         u = event(6, "/deposit 50", 1)
         self.bot.batch([dict(u, update_id=10)])

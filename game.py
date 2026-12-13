@@ -76,7 +76,14 @@ class GiftBattle(Wallet, Prizes, Flights, Arena):
     def _run(self, uid, cmd, action):
         args = cmd.strip().split()
         name = args[0].lower() if args else "/start"
-        if name in ("/start", "/help"):
+        if name == "/start":
+            return (
+                "🎁 Добро пожаловать в Gift Battle!\n\n"
+                "Открывай кейсы, собирай подарки и участвуй в батлах один на один. "
+                "В батле все подарки достаются победителю.\n\n"
+                "С какого кейса начнёшь?"
+            )
+        if name == "/help":
             return (
                 f"🎁 Gift Battle  ·  {self.balance(uid)} ⭐\n\n"
                 "/profile — баланс и история\n/cases — кейсы со звёздами\n"

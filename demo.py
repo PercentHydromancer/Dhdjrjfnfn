@@ -168,6 +168,7 @@ class Handler(AdminHandler):
         if path in (
             "/media/covers.png",
             "/media/gb.png",
+            "/media/welcome.png",
             *[f"/media/gift{i}.png" for i in range(12)],
             "/media/arcade.png",
         ):
@@ -237,6 +238,7 @@ class Handler(AdminHandler):
                     "covers.png",
                     "catalog.jpg",
                     "gb.png",
+                    "welcome.png",
                     *[f"gift{i}.png" for i in range(12)],
                     "games.jpg",
                     "launch.mp4",
