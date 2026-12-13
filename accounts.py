@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import re
+import secrets
 import time
 from urllib.parse import parse_qsl
 
@@ -33,6 +34,57 @@ def verify(raw, token):
         raise PermissionError from None
 
 
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def login_code(g, user, event):
+    """Issue a single-use fallback only to a validated private chat."""
+    alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+    code = "".join(secrets.choice(alphabet) for _ in range(12))
+    with g.transaction():
+        if g.db.execute("SELECT 1 FROM outbox WHERE event=?", (event,)).fetchone():
+            return None
+        profile = {k: user[k] for k in ("id", "username", "first_name", "photo_url") if k in user}
+        g.db.execute("DELETE FROM login_codes WHERE expires<=? OR uid=?", (g.clock(), user["id"]))
+        g.db.execute(
+            "INSERT INTO login_codes VALUES(?,?,?,?)",
+            (digest(code), user["id"], json.dumps(profile), g.clock() + 300),
+        )
+    return code
+
+
+def authenticate(g, req, token):
+    if req.get("loginCode"):
+        code = str(req["loginCode"]).strip().upper()
+        if not re.fullmatch("[A-Z2-9]{12}", code) or req.get("cmd"):
+            raise PermissionError
+        with g.transaction():
+            row = g.db.execute(
+                "SELECT profile FROM login_codes WHERE key=? AND expires>?",
+                (digest(code), g.clock()),
+            ).fetchone()
+            if not row:
+                raise PermissionError
+            profile = json.loads(row[0])
+            g.db.execute("DELETE FROM login_codes WHERE key=?", (digest(code),))
+            ticket = secrets.token_urlsafe(32)
+            g.db.execute("DELETE FROM app_access WHERE expires<=?", (g.clock(),))
+            g.db.execute(
+                "INSERT INTO app_access VALUES(?,?,?)", (digest(ticket), row[0], g.clock() + 3600)
+            )
+        return profile, ticket
+    if req.get("access"):
+        row = g.db.execute(
+            "SELECT profile FROM app_access WHERE key=? AND expires>?",
+            (digest(str(req["access"])), g.clock()),
+        ).fetchone()
+        if not row:
+            raise PermissionError
+        return json.loads(row[0]), None
+    return verify(req.get("initData", ""), token), None
+
+
 def register(g, user):
     uid = user["id"]
     name = ("@" + user["username"] if user.get("username") else user.get("first_name")) or "Игрок"
@@ -41,6 +93,9 @@ def register(g, user):
         "INSERT INTO profiles VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick WHERE nick<>excluded.nick",
         (uid, name),
     )
+    photo = user.get("photo_url")
+    if isinstance(photo, str) and photo.startswith("https://") and len(photo) < 1500:
+        g.db.execute("INSERT OR REPLACE INTO portraits VALUES(?,?)", (uid, photo))
     return name
 
 

@@ -17,6 +17,10 @@ class GiftBattle(Wallet, Prizes, Flights, Arena):
         self.setup_flights()
         self.setup_arena()
         self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS login_codes(key TEXT PRIMARY KEY,uid INTEGER UNIQUE,profile TEXT,expires REAL);
+        CREATE TABLE IF NOT EXISTS app_access(key TEXT PRIMARY KEY,profile TEXT,expires REAL);
+        CREATE TABLE IF NOT EXISTS portraits(uid INTEGER PRIMARY KEY,url TEXT);
+        CREATE TABLE IF NOT EXISTS greetings(uid INTEGER,mid INTEGER,PRIMARY KEY(uid,mid));
         CREATE TABLE IF NOT EXISTS profiles(uid INTEGER PRIMARY KEY,nick TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS payouts(id INTEGER PRIMARY KEY, uid INTEGER NOT NULL,amount INTEGER NOT NULL,event TEXT UNIQUE NOT NULL,status TEXT DEFAULT 'approved',created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS alerts(uid INTEGER,action TEXT,PRIMARY KEY(uid,action));

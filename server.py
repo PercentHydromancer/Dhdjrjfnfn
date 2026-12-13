@@ -12,7 +12,7 @@ from http.client import HTTPException
 from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer
 
-from accounts import feed, register, reserve, verify
+from accounts import authenticate, feed, register, reserve
 from bot import Bot, RemoteError, play
 from demo import ROOT, Handler, snapshot
 from game import GiftBattle, RuleError
@@ -66,9 +66,14 @@ def handle(bot, user, req, guest=False):
             raise ValueError
         for who, text in play(g, uid, cmd, key):
             if who != uid:
-                bot.queue(
-                    f"win:{key}", "sendMessage", chat_id=who, text=text
-                ) if not guest else None
+                if not guest:
+                    match = g.show(uid, g.clip(uid, key))
+                    due = (
+                        match["starts"] + len(match["keys"]) * 4.6
+                        if match and "starts" in match
+                        else 0
+                    )
+                    bot.queue(f"win:{key}", "sendMessage", chat_id=who, text=text, due=due)
             else:
                 notice = text
         clip = g.clip(uid, key)
@@ -95,6 +100,13 @@ def handle(bot, user, req, guest=False):
     data.update(
         me={"id": uid, "nick": nick},
         guest=guest,
+        portraits={
+            r[0]: r[1]
+            for r in g.db.execute(
+                "SELECT uid,url FROM portraits WHERE uid IN (" + ",".join("?" * len(ids)) + ")",
+                tuple(ids),
+            )
+        },
         names=names,
         balance=g.balance(uid),
         feed=feed(g),
@@ -164,7 +176,7 @@ class Web(Handler):
                     raise TypeError
                 token = self.server.token
                 if token:
-                    user = verify(req.get("initData", ""), token)
+                    user, ticket = authenticate(g, req, token)
                 else:
                     cookie = SimpleCookie(self.headers.get("Cookie", "")).get("gbvisitor")
                     raw = cookie.value if cookie else ""
@@ -174,10 +186,17 @@ class Web(Handler):
                     uid = int(hashlib.sha256(raw.encode()).hexdigest()[:12], 16) + 1
                     user = {"id": uid, "first_name": "Гость " + str(uid)[-5:]}
                     g.credit_confirmed(uid, 100, f"guest:{uid}")
-                result = handle(Bot(g, self.server.api), user, req, not token)
+                bot = Bot(g, self.server.api)
+                result = handle(bot, user, req, not token)
+                if token and not req.get("cmd"):
+                    bot.clear_greetings(user["id"])
+                    if ticket:
+                        result["access"] = ticket
+                if result.get("show"):
+                    result["serverTime"] = g.clock()
                 self.reply(200, result)
         except PermissionError:
-            self.reply(401, {"error": "Открой Gift Battle заново через меню бота Mechagram."})
+            self.reply(401, {"error": "Не удалось подтвердить вход через Mechagram."})
         except RuleError as error:
             self.reply(400, {"error": str(error)})
         except (ValueError, TypeError, KeyError):

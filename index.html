@@ -394,6 +394,21 @@ dialog.spin9{width:min(94vw,630px);text-align:center;padding:15px}
 #welcome h2{font-size:clamp(20px,5vw,25px);line-height:1.13}
 #welcome p{font-size:15px;color:#d4cbeb;margin:12px auto 20px;max-width:330px}
 #welcome button{width:100%;background:linear-gradient(100deg,#a651f8,#6844f9);color:white;font-size:16px;min-height:49px}
+
+.signin13 nav,.signin13 footer,.signin13 #live,.signin13 #wallet,.signin13 header{display:none!important}
+.login13{margin:5vh auto;max-width:415px;text-align:center;padding:0 20px 20px;overflow:hidden}
+.login13 img{margin:0 -20px 20px;width:calc(100% + 40px);display:block}
+.login13 p{color:#c3bdda;line-height:1.55;margin:10px auto 16px}
+.login13 input{width:100%;text-align:center;letter-spacing:1px;font-size:17px}
+.login13 small{display:block;color:#ffaba8;margin:10px}
+.login13 .muted{margin-top:12px}
+.face9{overflow:hidden}.face9 img{width:100%;height:100%;object-fit:cover}
+.plan13{padding:10px 0 0}.plan13 .tiny9{opacity:.48;width:clamp(39px,6vh,60px)}
+.plan13 .current13{opacity:1;box-shadow:0 0 0 2px #c099ff,0 0 15px #8c4afe65}
+.pair13{display:grid;grid-template-columns:1fr 0 1fr}.pair13 .person9{width:100%}.pair13 i{justify-self:center}
+.dual9 canvas{height:clamp(154px,28vh,275px);object-fit:contain;background:linear-gradient(#12111f,#27213f,#12111f)}
+.dual9 .label9{font-size:clamp(12px,3vw,15px);padding:6px 1px}
+@media(max-height:700px){.dual9 canvas{height:22vh}.pair13 .face9{width:40px;height:40px}.spin9 .vs9{padding:4px 0}}
 </style></head>
 <body>
 <header><div class="wrap top">
@@ -439,7 +454,7 @@ try{demoKey=sessionStorage.getItem('giftDemo')||''}catch{}
 let uid=1,tab='cases',state,mode='boost',stake=20,mult=2,busy=false,skip=false,timer,logType='history',audio
 const pref=(key,defaultVal)=>{try{return localStorage.getItem('gb3.'+key)??defaultVal}catch{return defaultVal}}
 function save(key,v){try{localStorage.setItem('gb3.'+key,v)}catch{}}
-let speed=pref('speed',matchMedia('(prefers-reduced-motion: reduce)').matches?'calm':'normal'),sound=pref('sound','off')==='on'
+let speed='normal',sound=pref('sound','off')==='on'
 function tone(frequency,sec=.16){
  if(!audio||!sound)return
  const osc=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime
@@ -451,10 +466,46 @@ function toast(msg){
  clearTimeout(timer);$('#toast').textContent=msg
  timer=setTimeout(()=>$('#toast').textContent='',3400)
 }
-const bridge=window.Telegram?.WebApp
-bridge?.ready()
+let bridge,appAccess='',signedData=''
+function launchData(){
+ bridge=window.Telegram?.WebApp || window.Mechagram?.WebApp
+ const raw=[bridge?.initData,window.Mechagram?.WebApp?.initData]
+ for(const part of [location.hash.slice(1),location.search.slice(1)]){
+  const params=new URLSearchParams(part)
+  raw.push(params.get('tgWebAppData'),params.get('initData'))
+ }
+ return [...new Set(raw.filter(x=>typeof x==='string'&&x.length>0&&x.length<12000))]
+}
+function loginScreen(wrong=false){
+ if(modal.open)modal.close()
+ state=null;lastShow=null;appAccess='';signedData='';flightEpoch++;tab='cases';gameOpen=preparing=inBag=false;draft=[]
+ document.body.classList.add('signin13')
+ app.innerHTML='<section class="login13 box"><img src="/media/welcome.png" alt="Gift Battle"><h2>Вход в Gift Battle</h2><p>Отправь <b>/login</b> в личный чат с @GiftBattlesBot. Скопируй код и вернись сюда по кнопке под сообщением.</p><form id="enter13"><input aria-label="Код из бота" placeholder="Код из бота" autocomplete="one-time-code" autocapitalize="characters" maxlength="16" required><small role="alert"></small><button class="primary">Войти</button></form><button class="muted" id="retry13">Повторить вход через Mechagram</button></section>'
+ const form=$('#enter13')
+ if(wrong)form.querySelector('small').textContent='Код неверный или устарел. Запроси новый через /login.'
+ form.onsubmit=e=>{e.preventDefault();if(!busy)send('',uid,form.querySelector('input').value.trim())}
+ $('#retry13').onclick=()=>send()
+}
 function payload(data){
- return JSON.stringify({...data,initData:bridge?.initData||'',event:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')})
+ return JSON.stringify({...data,access:appAccess,initData:appAccess?'':signedData,event:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')})
+}
+async function requestPlay(cmd,player,code){
+ const post=()=>fetch('/play',{method:'POST',headers:{'Content-Type':'application/json'},body:payload({cmd,uid:player,demoKey,loginCode:code})})
+ if(state||cmd||code)return post()
+ const tried=new Set()
+ let response
+ for(const delay of [0,300,800]){
+  if(delay)await new Promise(r=>setTimeout(r,delay))
+  const candidates=launchData()
+  try{bridge?.ready?.()}catch{}
+  for(const raw of candidates.length?candidates:['']){
+   if(tried.has(raw))continue
+   tried.add(raw);signedData=raw
+   response=await post()
+   if(response.status!==401)return response
+  }
+ }
+ return response
 }
 function live(items){
  if(!items)return
@@ -479,7 +530,7 @@ async function watch(){
  const current=state
  try{
   const res=await fetch('/play',{method:'POST',headers:{'Content-Type':'application/json'},body:payload({cmd:'/live'})})
-  if(res.status===401){toast('Открой Mini App заново через бота');return}
+  if(res.status===401){if(!busy&&state===current)loginScreen();return}
   if(!res.ok)return
   const next=await res.json()
   if(busy||current!==state)return
@@ -535,8 +586,15 @@ function cover9(id,small=false){
 }
 function person9(id){
  const name=id&&state.me?state.names[id]||'Игрок':id?pref('nick'+id,id===1?'Макс':'Лёва'):'Свободно'
- const nick=name.replace(/[^а-яА-ЯёЁa-zA-Z0-9 @_-]/g,'').slice(0,14)||'Игрок '+id
- return '<div class="person9"><div class="face9 face'+(id&&state.me?(id===uid?1:2):id)+'">'+(id?'':'+')+'</div><b>'+nick+'</b></div>'
+ const url=state.portraits?.[id]
+ let avatar=''
+ if(url){
+  const img=new Image()
+  img.referrerPolicy='no-referrer';img.alt='';img.src=url
+  avatar=img.outerHTML
+ }
+ const nick=name.replace(/[<>&]/g,'').slice(0,14)||'Игрок '+id
+ return '<div class="person9"><div class="face9 face'+(id&&state.me?(id===uid?1:2):id)+'">'+(id?avatar:'+')+'</div><b>'+nick+'</b></div>'
 }
 function strip9(keys){return '<div class="strip9">'+keys.map(k=>cover9(k,true)).join('')+'</div>'}
 function arena9(){
@@ -579,30 +637,41 @@ function builder9(){
 }
 function many9(show,replay){
  const data=show.set,match=data.players.length===2,lanes=data.lanes,rounds=match?data.keys.length:1
- const heads=match?'<div class="vs9">'+person9(data.players[0])+'<i>VS</i>'+person9(data.players[1])+'</div>':''
+ const heads=match?'<div class="strip9 plan13">'+data.keys.map(k=>cover9(k,true)).join('')+'</div>':''
+ const players=match?'<div class="vs9 pair13">'+person9(data.players[0])+'<i>VS</i>'+person9(data.players[1])+'</div>':''
  const title=match?'Батл #'+data.bid:caseData(data.keys[0]).name+' ×'+data.keys.length
  const n=match?2:data.keys.length
  const ms=(replay&&speed==='off'?3000:durationMs[speed])*(match&&rounds>1?.70:1)
  skip=false
- popup(title,heads+'<div id="step9"></div><div class="lanes9 '+(match?'dual9':'')+'">'+Array.from({length:n},()=>'<div><canvas width="900" height="480"></canvas><div class="label9"></div></div>').join('')+'</div><div id="done9">'+act('Пропустить','skip','muted')+'</div>',false)
+ popup(title,heads+'<div id="step9"></div><div class="lanes9 '+(match?'dual9':'')+'">'+Array.from({length:n},()=>'<div>'+(match?'<canvas width="360" height="480">':'<canvas width="900" height="480">')+'</canvas><div class="label9"></div></div>').join('')+'</div>'+players+'<div id="done9">'+act('Пропустить','skip','muted')+'</div>',false)
  modal.classList.add('spin9')
  const reels=all('.lanes9 canvas'),labels=all('.label9')
- let step=0,start=null
+ const offset=match&&!replay&&ms&&data.starts&&show.serverTime?(data.starts-show.serverTime)*1000:0
+ const markers=all('.plan13 .tiny9')
+ let step=0,start=performance.now()+(offset < -ms*rounds?0:offset)
+
  return new Promise((resolve,reject)=>{
   function tick(now){
    try{
-    if(start===null)start=now
+    if(ms&&!skip&&now-start>=ms&&step<rounds-1){
+     const jumps=Math.min(rounds-step-1,Math.floor((now-start)/ms))
+     step+=jumps;start+=jumps*ms;tone(690)
+    }
     if(skip||!ms)step=rounds-1
-    const t=skip||!ms?1:Math.min(1,(now-start)/ms)
+    const t=skip||!ms?1:Math.max(0,Math.min(1,(now-start)/ms))
     $('#step9').textContent=match?'Раунд '+(step+1)+' / '+rounds+' · '+caseData(data.keys[step]).name:'Открываем '+n+' кейса'
+    if(match){
+      markers.forEach((el,i)=>el.classList.toggle('current13',i===step))
+      if(now<start&&!skip)$('#step9').textContent='Старт через '+Math.ceil((start-now)/1000)+' с'
+    }
     reels.forEach((canvas,i)=>{
      const lane=match?lanes[i]:lanes[0],d=lane[match?step:i]
-     Art.frame(canvas.getContext('2d'),'stars-'+d.key+'-'+d.value,t,false,{seed:show.seed+i*31+step*59,calm:speed==='calm'})
+     Art.frame(canvas.getContext('2d'),'stars-'+d.key+'-'+d.value,t,false,{vertical:match,seed:(match?data.bid:show.seed)+i*31+step*59,calm:speed==='calm'})
      const total=lane.slice(0,step+(t>=Art.stopTime?1:0)).reduce((a,v)=>a+v.value,0)
-     labels[i].textContent=(t>=Art.stopTime?(match?'':state.album[d.icon].name+' · ')+d.value+' ★':'…')+(match?'  /  Σ '+total:'')
+     labels[i].textContent=(t>=Art.stopTime?(match?'':state.album[d.icon].name+' · ')+d.value+' ★':'…')+(match?'  ·  Всего '+total:'')
     })
     if(t<1)return requestAnimationFrame(tick)
-    if(!skip&&ms&&step<rounds-1){step++;start=null;tone(690);return requestAnimationFrame(tick)}
+    if(!skip&&ms&&step<rounds-1){step++;start+=ms;tone(690);return requestAnimationFrame(tick)}
     if(!match)$('#step9').textContent='Получено подарков · '+n
     const sum=data.scores.reduce((a,b)=>a+b,0),won=data.winner===show.player
     let body=''
@@ -930,7 +999,7 @@ function settings(){
  if(!state.me)$('#nickname').value=pref('nick'+uid,uid===1?'Макс':'Лёва')
  if(!state.me)$('#nickname').onchange=e=>{e.target.value=e.target.value.replace(/[^а-яА-ЯёЁa-zA-Z0-9 @_-]/g,'').trim()||'Игрок '+uid;save('nick'+uid,e.target.value)}
  $('#speed').value=speed
- $('#speed').onchange=e=>{speed=e.target.value;save('speed',speed)}
+ $('#speed').onchange=e=>{speed=e.target.value}
 }
 function render(){
  document.title='Gift Battle · '+titles[tab]
@@ -1005,7 +1074,7 @@ function showFor(next,command,player){
  const title=clip.startsWith('stars-')?'Кейс «'+next.cases[+clip.split('-')[1]-1].name+'»':clip.startsWith('duel')?'Дуэль':gameNames[clip.split('-')[0]]||'Апгрейд ×'+clip.split('-')[1]
  const parts=command.split(' '),item=parts[0]==='/upgrade'
  const up=clip.startsWith('upgrade-')?{item,win:clip.endsWith('-1'),factor:+clip.split('-')[1],stake:item?state.items.find(x=>x.id===+parts[1])?.value||0:+parts[1]}:null
- return {clip,title,up,set:next.show,player,drop:next.drop,notice:next.notice,seed:Math.floor(Math.random()*1000000)}
+ return {clip,title,up,serverTime:next.serverTime,set:next.show,player,drop:next.drop,notice:next.notice,seed:Math.floor(Math.random()*1000000)}
 }
 async function replayLast(){
  if(!lastShow||busy)return
@@ -1014,30 +1083,36 @@ async function replayLast(){
  catch{modal.close();toast(lastShow.notice)}
  finally{busy=false}
 }
-async function send(cmd='',player=uid){
+async function send(cmd='',player=uid,code=''){
  if(busy)return
  busy=true
  clearTimeout(timer);$('#toast').textContent=''
  try{
-  let res=await fetch('/play',{method:'POST',headers:{'Content-Type':'application/json'},body:payload({uid:player,cmd,demoKey})})
+  let res=await requestPlay(cmd,player,code)
+  if(res.status===401)return loginScreen(!!code)
   let next=await res.json()
+  if(next.access){appAccess=next.access;delete next.access}
+  document.body.classList.remove('signin13')
   if(!res.ok){
     if(!state){app.innerHTML='<section class="box"><h1>Gift Battle</h1><p></p></section>';app.querySelector('p').textContent=next.error}
     return toast(next.error)
   }
   if(next.invoice){
     modal.close()
-    if(bridge?.openInvoice)bridge.openInvoice(next.invoice,status=>{toast(status==='cancelled'?'Оплата отменена':status==='failed'?'Оплата не прошла':'Проверяем платёж в Mechagram');setTimeout(watch,600)})
-    else location.assign(next.invoice)
+    try{
+     if(!bridge?.openInvoice)throw Error('invoice')
+     bridge.openInvoice(next.invoice,status=>{toast(status==='cancelled'?'Оплата отменена':status==='failed'?'Оплата не прошла':'Проверяем платёж в Mechagram');setTimeout(watch,600)})
+    }catch{location.assign(next.invoice)}
     return
   }
-  if(next.me){player=next.me.id;uid=player;if(state)state.names=next.names}
+  if(next.me){player=next.me.id;uid=player;if(state){state.names=next.names;state.portraits=next.portraits}}
   demoKey=next.demoKey
   try{sessionStorage.setItem("giftDemo",demoKey)}catch{}
   const selling=cmd.startsWith('/sell ')&&lastShow?.drop&&cmd==='/sell '+lastShow.drop.id?lastShow.drop:null
   lastShow=null
   if(cmd==='reset'){customBet=20;autoOn=true;customExit=200;quantity=1;gameOpen=false;tab='cases';mode='boost';stake=20;mult=2;affordable=false;side='low'}
   if(next.clip){
+   if(next.show?.bid){tab='games';gameOpen=true;preparing=false;mode='duel'}
    lastShow=showFor(next,cmd,player)
    await Art.ready
    if(!state)state=next
@@ -1088,7 +1163,7 @@ document.addEventListener('click',e=>{
  if(a==='skip'){skip=true;return}
  if(busy)return
  if(sound&&window.AudioContext){audio??=new AudioContext();audio.resume()}
- if(a==='motionOn'){speed='normal';save('speed',speed);render();return}
+ if(a==='motionOn'){speed='normal';render();return}
  if(a==='replay')return replayLast()
  if(d.bet||d.rate||a==='autoOn')return
  if(d.qty){

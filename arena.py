@@ -141,6 +141,7 @@ class Arena:
                 "keys": keys,
                 "winner": winner,
                 "bid": bid,
+                "starts": self.clock() + 1.6,
             },
         )
         self.db.execute("INSERT INTO alerts(uid,action) VALUES(?,?)", (players[0], action))

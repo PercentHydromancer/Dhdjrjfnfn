@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from accounts import register, reserve
+from accounts import login_code, register, reserve
 from game import GiftBattle, RuleError
 from menu import keyboard
 from payments import Orders
@@ -22,6 +22,7 @@ from prizes import DROPS
 ROOT = Path(__file__).parent
 UPDATES = ["message", "callback_query", "pre_checkout_query"]
 COMMANDS = {
+    "login": "Получить код для входа",
     "start": "Открыть Gift Battle",
     "cases": "Кейсы и шансы",
     "profile": "Профиль",
@@ -187,11 +188,17 @@ class Bot:
           due INTEGER DEFAULT 0, status TEXT DEFAULT 'pending');
         """)
 
-    def queue(self, key, method, **payload):
+    def queue(self, key, method, *, due=0, **payload):
         self.db.execute(
-            "INSERT OR IGNORE INTO outbox(event,body) VALUES(?,?)",
-            (key, json.dumps([method, payload])),
+            "INSERT OR IGNORE INTO outbox(event,body,due) VALUES(?,?,?)",
+            (key, json.dumps([method, payload]), due),
         )
+
+    def clear_greetings(self, uid):
+        with self.game.transaction():
+            for r in self.db.execute("SELECT mid FROM greetings WHERE uid=?", (uid,)).fetchall():
+                self.queue(f"remove:{uid}:{r[0]}", "deleteMessage", chat_id=uid, message_id=r[0])
+            self.db.execute("DELETE FROM greetings WHERE uid=?", (uid,))
 
     def ack(self, method, **fields):
         try:
@@ -231,6 +238,22 @@ class Bot:
             cmd = command(text)
             if cmd.split()[0].lower().split("@")[0] == "/start":
                 cmd = "/start"
+            if not cb and cmd == "/start":
+                self.queue(
+                    "erase:" + event, "deleteMessage", chat_id=uid, message_id=msg["message_id"]
+                )
+                self.clear_greetings(uid)
+            if not cb and cmd.strip().lower() == "/login":
+                code = login_code(self.game, sender, event)
+                if code:
+                    self.queue(
+                        event,
+                        "sendMessage",
+                        chat_id=uid,
+                        text=f"Код входа в Gift Battle на 5 минут\n\n{code}\n\nВведи его только в Gift Battle. Никому не передавай код.",
+                        reply_markup=keyboard(self.game, uid, "/start"),
+                    )
+                return
             action = action_key(uid, msg, cb, cmd)
             args = cmd.split()
             try:
@@ -368,19 +391,21 @@ def show_video(show, path, user):
     return 2.5 * len(groups) + 0.2
 
 
-def deliver(api, method, fields):
+def deliver(api, method, fields, on_sent=None):
     fields = fields.copy()
     show = fields.pop("animation_set", None)
     photo = fields.pop("photo_name", None)
     if photo and (ROOT / "media" / photo).is_file():
         try:
-            api.call(
+            result = api.call(
                 "sendAnimation" if photo == "launch.mp4" else "sendPhoto",
                 clip=ROOT / "media" / photo,
                 caption=fields["text"],
                 chat_id=fields["chat_id"],
                 reply_markup=fields["reply_markup"],
             )
+            if on_sent:
+                on_sent(result)
             return 0
         except RemoteError as e:
             if e.status not in (400, 404, 413, 415):
@@ -425,13 +450,26 @@ def deliver(api, method, fields):
             except RemoteError as e:
                 if e.status not in (400, 404, 413, 415):
                     raise
-    api.call(method, **fields)
+    result = api.call(method, **fields)
+    if on_sent:
+        on_sent(result)
     return 0
 
 
 def send_job(db, api, jid, method, fields):
     """After video delivery, persist the delayed text in the same outbox row."""
-    delay = deliver(api, method, fields)
+
+    def remember(result):
+        if isinstance(result, dict) and type(result.get("message_id")) is int:
+            db.execute(
+                "INSERT OR IGNORE INTO greetings VALUES(?,?)",
+                (fields["chat_id"], result["message_id"]),
+            )
+
+    welcome = fields.get("photo_name") == "welcome.png" or (
+        method == "sendMessage" and fields.get("text", "").startswith("Код входа в Gift Battle")
+    )
+    delay = deliver(api, method, fields, remember if welcome else None)
     if delay:
         followup = fields.copy()
         followup.pop("animation_name", None)
@@ -460,6 +498,9 @@ def sender_loop(path, api):
         try:
             send_job(db, api, jid, method, fields)
         except (OSError, http.client.HTTPException, ValueError, RemoteError, KeyError) as err:
+            if method == "deleteMessage":
+                db.execute("UPDATE outbox SET status='failed',body=NULL WHERE id=?", (jid,))
+                continue
             fatal = isinstance(err, RemoteError) and 400 <= err.status < 500 and err.status != 429
             stop = fatal or tries >= 5 or method == "sendInvoice"
             print("Доставка", jid, method, getattr(err, "code", type(err).__name__), flush=True)

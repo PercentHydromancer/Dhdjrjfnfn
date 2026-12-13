@@ -279,6 +279,27 @@ function card(c,level,value,x,scale,focus){
  label(c,titles[level],0,65,Math.min(24,271/titles[level].length),focus?gold:'#ffffff',800)
  c.restore()
 }
+function column(c,s,seed){
+ const values=prizes[s.n-1],center=240
+ c.fillStyle=grad(c,0,0,0,480,'#12111f','#302749','#12111f')
+ c.fillRect(0,0,360,480)
+ for(let i=Math.floor(s.rest)-2;i<=Math.floor(s.rest)+2;i++){
+  const y=center+(i-s.rest)*258
+  const level=i===0?values.indexOf(s.value):sample(hash(i+seed*479+122))
+  const near=clamp01(1-Math.abs(center-y)/250)
+  c.save();c.translate(0,y-228);c.globalAlpha=.35+.65*near
+  card(c,level,values[level],180,.88+.17*near,s.landed&&i===0)
+  c.restore()
+ }
+ for(const sign of [-1,1]){
+  const y=center+240*sign
+  c.fillStyle=grad(c,0,y,0,y-125*sign,'#12111fee','#12111f00')
+  c.fillRect(0,Math.min(y,y-125*sign),360,125)
+  c.save();c.translate(180-sign*121,center);c.scale(sign,1)
+  shape(c,'M-13 -17L11 0L-13 17Z',s.landed?'#ffda67':'#c3a0ff')
+  c.restore()
+ }
+}
 function reel(c,s,t,seed){
  const values=prizes[s.n-1],hue=palettes[0][2],p=s.pulse
  backdrop(c,t,hue)
@@ -554,7 +575,8 @@ function frame(c,clip,t,still=false,options={}){
  const {seed=12,calm=false}=options
  const s=trajectory(clip,t,seed,calm)
  c.save();c.scale(c.canvas.width/900,c.canvas.height/480)
- if(s.kind==='stars')reel(c,s,t,seed)
+ if(s.kind==='stars'&&options.vertical){c.scale(900/360,1);column(c,s,seed)}
+ else if(s.kind==='stars')reel(c,s,t,seed)
  else wheel(c,{...s,seed,calm},t,still)
  c.restore()
  return s

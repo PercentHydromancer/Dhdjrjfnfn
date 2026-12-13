@@ -183,7 +183,13 @@ class Integration(TestCase):
     def test_welcome(self):
         for i, text in enumerate(("/start", "/start invite", "/start@GiftBattleBot"), 1):
             self.bot.process(dict(event(5, text, i), update_id=i))
-        rows = self.g.db.execute("SELECT body FROM outbox").fetchall()
+        rows = self.g.db.execute("SELECT body FROM outbox WHERE event LIKE 'update:%'").fetchall()
+        self.assertEqual(
+            self.g.db.execute("SELECT count(*) FROM outbox WHERE event LIKE 'erase:%'").fetchone()[
+                0
+            ],
+            3,
+        )
         self.assertEqual(len(rows), 3)
         for row in rows:
             method, fields = json.loads(row[0])
@@ -343,3 +349,47 @@ class Integration(TestCase):
             for r in self.g.db.execute("SELECT body FROM outbox ORDER BY id DESC LIMIT 2")
         ]
         self.assertEqual(sorted(clips), ["duel-0", "duel-1"])
+
+
+class LaunchFlow(TestCase):
+    def setUp(self):
+        self.game = GiftBattle(":memory:")
+        self.addCleanup(self.game.db.close)
+        self.api = Mock()
+        self.bot = Bot(self.game, self.api)
+
+    def test_removal(self):
+        self.bot.process(dict(event(42, "/start", 123), update_id=10))
+        jobs = self.game.db.execute("SELECT id,body FROM outbox ORDER BY id").fetchall()
+        self.api.call.return_value = {"message_id": 124}
+        for jid, body in jobs:
+            send_job(self.game.db, self.api, jid, *json.loads(body))
+        self.api.call.assert_any_call("deleteMessage", chat_id=42, message_id=123)
+        self.bot.clear_greetings(43)
+        self.assertEqual(self.game.db.execute("SELECT COUNT(*) FROM greetings").fetchone()[0], 1)
+        self.bot.clear_greetings(42)
+        self.bot.clear_greetings(42)
+        pending = self.game.db.execute("SELECT body FROM outbox WHERE status='pending'").fetchall()
+        self.assertEqual(
+            [json.loads(r[0]) for r in pending],
+            [["deleteMessage", {"chat_id": 42, "message_id": 124}]],
+        )
+
+    def test_login(self):
+        from accounts import authenticate
+
+        self.bot.process(dict(event(42, "/login", 124), update_id=11))
+        body = self.game.db.execute("SELECT body FROM outbox WHERE event='update:11'").fetchone()[0]
+        code = json.loads(body)[1]["text"].splitlines()[2]
+        req = {"loginCode": code, "uid": 99}
+        with self.assertRaises(PermissionError):
+            authenticate(self.game, dict(req, cmd="/case 1"), "test")
+        user, ticket = authenticate(self.game, req, "test")
+        self.assertEqual(user["id"], 42)
+        with self.assertRaises(PermissionError):
+            authenticate(self.game, req, "test")
+        self.assertEqual(authenticate(self.game, {"access": ticket}, "test")[0]["id"], 42)
+        initial = self.game.clock()
+        self.game.clock = lambda: initial + 3700
+        with self.assertRaises(PermissionError):
+            authenticate(self.game, {"access": ticket}, "test")
