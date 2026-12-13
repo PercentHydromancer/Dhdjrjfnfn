@@ -455,12 +455,20 @@ dialog.spin9{width:min(94vw,630px);text-align:center;padding:15px}
 .crashRow input{min-width:0;color:white;width:100%}.crashRow{grid-template-columns:minmax(0,1.8fr) repeat(4,minmax(0,1fr))}
 .crash15 .space8{max-height:290px}.pilot15 .plus{color:#61e5b4}.pilot15 .minus{color:#ff829c}
 
-.perks16{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.perks16 button{display:block;background:#202232;text-align:left;padding:14px;border:1px solid #323448;border-radius:16px;min-width:0;font-size:15px}
-.perks16 small{display:block;margin-top:5px;font-weight:500;color:#b9bdd4;font-size:13px}
-.perks16 button:first-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(112deg,#30234c,#251f3d);border-color:#493561}
-.perks16 button:first-child strong{color:#ddc8ff;font-size:17px}
-.perks16 button:last-child small{color:#7eeac2}
+.perks16{margin-top:12px;border:1px solid #38374d;background:#1c1e2c;border-radius:20px}
+.perks16 button{width:100%;display:flex;align-items:center;gap:10px;padding:11px 14px;text-align:left;background:transparent;border-radius:0;font-size:15px;line-height:1.3;white-space:normal}
+.perks16 button+button{border-top:1px solid #333449}
+.perks16 button:first-child{background:linear-gradient(110deg,#352650,#242034);border-radius:19px 19px 0 0}
+.perks16 button:last-child{border-radius:0 0 19px 19px}
+.perks16 button::after{content:'›';color:#bdaee0;font-size:22px}
+.perkIcon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:12px;background:#423162;font-size:21px}
+.perks16 button:nth-child(2) .perkIcon{background:#45312e}
+.perks16 button:last-child .perkIcon{background:#1e3940}
+.perkText{flex:1;min-width:0;overflow-wrap:anywhere}
+.perkText small{display:block;color:#bfc0d6;font-weight:500;font-size:13px;margin-top:3px}
+.perks16 strong{white-space:nowrap;color:#e3cfff;font-size:15px}
+.perks16 button:last-child strong{color:#7eeac2}
+@media(max-width:360px){.perks16 button{gap:7px;padding:10px;font-size:14px}.perkIcon{width:30px;height:30px;font-size:18px}.perks16 strong{font-size:14px}}
 .perkInput{padding:14px;font-size:16px;color:#fff;background:#14151e;border:1px solid #464058;width:100%;border-radius:14px;margin:12px 0}
 #perkNote{overflow-wrap:anywhere;color:#ffbbc5;line-height:1.45;margin:8px 0}
 </style></head>
@@ -1043,7 +1051,13 @@ function perks16(){
  const b=state.benefits
  if(!b)return ''
  const next=b.ready*1000>Date.now()?new Date(b.ready*1000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''
- return '<div class="perks16">'+act('<span>Бонус за приписку<small>'+(next?'Снова '+next:b.tag+' в имени')+'</small></span><strong>+50 ⭐ ›</strong>','tag16')+act('Промокод ›<small>Активировать</small>','promo16')+act('Пригласить ›<small>20% от друзей</small>','invite16')+'</div>'
+ const row=(action,emoji,title,detail,reward='')=>act(
+  '<span class="perkIcon" aria-hidden="true">'+emoji+'</span><span class="perkText">'+title+'<small>'+detail+'</small></span>'+
+  (reward?'<strong>'+reward+'</strong>':''),action)
+ return '<div class="perks16">'+
+  row('tag16','🎁','Бонус за приписку',next?'Снова '+next:b.tag,'+50 ⭐')+
+  row('promo16','🎟️','Промокод','Ввести код')+
+  row('invite16','🤝','Пригласить друзей','От их пополнений','20%')+'</div>'
 }
 function perkDialog(a){
  const b=state.benefits
