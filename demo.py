@@ -44,7 +44,7 @@ class Demo:
                 "pending": uid in self.pending,
             }
         if cmd == "/flight":
-            return {"flight": g.flight(uid), "balances": [g.balance(1), g.balance(2)]}
+            return g.live_round(uid)
         clip = None
         notice = ""
         if cmd:

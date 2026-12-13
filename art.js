@@ -373,8 +373,8 @@ function wheel(c,s,t,still){
  }
  glow(c,0,0,122,accent+'52')
  circ(c,0,0,109,grad(c,-70,-90,78,130,'#7662a9','#261c44','#121023'),accent+'61',2)
- label(c,'×'+n,0,-17,77,'#ffffff',820)
- label(c,'1 из '+n,0,45,28,'#c7bfdf',550)
+ label(c,'×'+n,0,-17,Math.min(77,290/(1+String(n).length)),'#ffffff',820)
+ label(c,(100/n<.01?'<0,01':+(100/n).toFixed(2))+'%',0,45,28,'#c7bfdf',550)
  c.save();c.rotate(angle)
  glow(c,0,-151,48,'#ffec8891')
  shape(c,'M-20 -186Q-22 -193 -15 -193H15Q22 -193 20 -186L5 -132Q0 -119 -5 -132Z',

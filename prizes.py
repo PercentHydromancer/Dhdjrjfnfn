@@ -1,5 +1,6 @@
 """Игровые предметы и серверные таблицы шансов."""
 
+import re
 import secrets
 
 from wallet import RuleError
@@ -289,23 +290,35 @@ class Prizes:
                     f"🚀 Апгрейд · {self.balance(uid)} ⭐\nВыбери ставку. При неудаче она сгорает."
                 )
             stake = number(args[1])
-            if not 1 <= stake <= 100000:
-                raise RuleError("Ставка от 1 до 100 000 ⭐.")
+            if not 1 <= stake <= 2**53 - 1:
+                raise RuleError("Укажи целую ставку от 1 ⭐.")
             if len(args) == 2:
                 return f"Ставка {stake} ⭐. Выбери множитель. При неудаче ставка сгорает."
-            if len(args) != 3 or (m := number(args[2])) not in MULT:
-                raise RuleError("Доступны ×2, ×3 и ×5.")
+            if len(args) != 3 or not re.fullmatch(r"[0-9]{1,14}([.,][0-9]{1,2})?", args[2]):
+                raise RuleError("Укажи множитель от ×1,01 с точностью до сотых.")
+            units, _, fraction = args[2].replace(",", ".").partition(".")
+            points = int(units) * 100 + int(fraction.ljust(2, "0"))
+            payout = stake * points // 100
+            if points < 101 or stake * points > 2**53 - 1 or payout <= stake:
+                raise RuleError(
+                    "Проверь множитель. Выигрыш должен превышать ставку хотя бы на 1 ⭐."
+                )
+            m = str(points // 100) + (f".{points % 100:02d}".rstrip("0") if points % 100 else "")
             self._post(uid, -stake, f"Апгрейд ×{m}", "boost:" + action)
-            won = secrets.randbelow(m) == 0
+            won = (
+                secrets.randbelow(points // 100) == 0
+                if points % 100 == 0
+                else secrets.randbelow(points) < 100
+            )
             if won:
-                self._post(uid, stake * m, "Выигрыш в апгрейде", "boost-win:" + action)
+                self._post(uid, payout, "Выигрыш в апгрейде", "boost-win:" + action)
             return self._record(
                 uid,
                 action,
                 f"upgrade-{m}-{int(won)}",
                 f"Апгрейд ×{m} · ставка {stake} ⭐\n"
-                + (f"Выпало {stake * m} ⭐" if won else "Неудача")
-                + f" · Итог {stake * (m - 1) if won else -stake:+} ⭐ · Баланс {self.balance(uid)} ⭐",
+                + (f"Выпало {payout} ⭐" if won else "Неудача")
+                + f" · Итог {payout - stake if won else -stake:+} ⭐ · Баланс {self.balance(uid)} ⭐",
             )
         if name == "/cases" or (name == "/case" and len(args) == 1):
             lines = [

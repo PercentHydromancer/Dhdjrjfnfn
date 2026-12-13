@@ -26,11 +26,11 @@ def handle(bot, user, req, guest=False):
     cmd = req.get("cmd", "")
     if not isinstance(cmd, str) or len(cmd) > 100:
         raise ValueError
+    if cmd == "/flight":
+        return g.live_round(uid)
     g.expire()
     if cmd == "/live":
         return {"feed": feed(g), "balance": g.balance(uid)}
-    if cmd == "/flight":
-        return {"flight": g.flight(uid)}
     if cmd == "/rooms":
         return {
             "ids": [
@@ -250,12 +250,27 @@ class Web(Handler):
         super().end_headers()
 
 
+def round_worker(path):
+    import time
+
+    with closing_db(path) as game:
+        while True:
+            try:
+                with game.transaction():
+                    game.schedule(game.clock())
+                game.expire()
+            except sqlite3.OperationalError:
+                time.sleep(1)
+            time.sleep(0.35)
+
+
 def start(path, api=None, token=None):
     with closing_db(path) as game, game.transaction():
         game.db.execute("CREATE TABLE IF NOT EXISTS storage_check(id INTEGER PRIMARY KEY)")
     if not token and os.getenv("GB_GUEST") != "1":
         raise SystemExit("Set BOT_TOKEN and MINI_APP_URL")
     http = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "3000"))), Web)
+    threading.Thread(target=round_worker, args=(path,), daemon=True).start()
     http.path = path
     http.api = api
     http.token = token

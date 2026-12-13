@@ -29,7 +29,7 @@ class FlightTest(TestCase):
         self.g.execute(2, "/take 1", "other")
         self.g.execute(1, "/crash 10 150", "again")
         self.assertEqual(self.g.balance(1), 80)
-        self.now = 103
+        self.now = 115.6
         self.g.execute(1, "/take 1", "take")
         self.g.execute(1, "/take 1", "repeat")
         self.assertEqual(self.g.balance(1), 106)
@@ -65,7 +65,7 @@ class FlightTest(TestCase):
         self.assertEqual(self.g.balance(1), 100)
         self.launch()
         self.g.db.execute("INSERT INTO paused VALUES('crash')")
-        self.now = 103
+        self.now = 115.6
         self.g.execute(1, "/take 1", "collect")
         self.assertEqual(self.g.balance(1), 106)
         self.g.execute(1, "/crash 10 200", "pause")
@@ -78,7 +78,7 @@ class FlightTest(TestCase):
             game.credit_confirmed(1, 100, "seed")
             with patch("crash.secrets.randbelow", return_value=0):
                 game.execute(1, "/crash 20 200", "start")
-            self.now = 106
+            self.now = 117
 
             def race(i):
                 g = GiftBattle(path, lambda: self.now)
@@ -113,3 +113,66 @@ class FlightTest(TestCase):
         demo.send(1, "/sell 2")
         demo.send(1, "/sell 2")
         self.assertEqual(demo.game.balance(1), 110)
+
+    def test_spectators_and_history(self):
+        with patch("crash.secrets.randbelow", return_value=499999):
+            initial = self.g.live_round(1)
+            self.assertEqual(initial["people"], [])
+            self.assertEqual(initial["history"], [])
+            self.now = initial["start"] + 1
+            spectator = self.g.live_round(2)
+            self.assertEqual(spectator["phase"], "live")
+            self.assertEqual(spectator["history"], [])
+            self.assertNotIn("ceiling", str(spectator))
+            self.now += 1
+            self.assertEqual(self.g.live_round(2)["history"], [201])
+            self.now += 2
+            next_round = self.g.live_round(2)
+            self.assertEqual(next_round["start"], initial["start"] + 15)
+            self.assertEqual(next_round["phase"], "open")
+            self.assertEqual(self.g.balance(1), 100)
+
+    def test_same_launch_and_late_bet(self):
+        from accounts import register
+
+        register(self.g, {"id": 1, "username": "One"})
+        register(self.g, {"id": 2, "username": "Two"})
+        self.g.credit_confirmed(2, 100, "test2")
+        self.launch(499999)
+        self.g.execute(2, "/crash 11 0 115", "two")
+        self.now = 115.2
+        data = self.g.live_round(1)
+        self.assertEqual(
+            [(r["nick"], r["stake"]) for r in data["people"]], [("@One", 20), ("@Two", 11)]
+        )
+        self.assertEqual(data["start"], self.g.live_round(2)["start"])
+        self.g.credit_confirmed(3, 100, "test3")
+        self.g.execute(3, "/crash 25 0 115", "late")
+        self.now = 119
+        self.g.execute(3, "/crash 25 0 115", "stale")
+        self.assertEqual(self.g.balance(3), 100)
+        self.assertEqual(self.g.balance(1), 120)
+        self.assertEqual(self.g.balance(2), 89)
+        self.assertEqual(self.g.flight(2)["stop"], 201)
+
+    def test_automatic_cap(self):
+        with patch("crash.secrets.randbelow", return_value=0):
+            self.g.execute(1, "/crash 10 0", "cap")
+        self.now = 125
+        data = self.g.live_round(1)
+        self.assertTrue(data["capped"])
+        self.assertEqual(data["flight"]["paid"], 1000)
+        self.assertEqual(data["history"], [10000])
+
+    def test_custom_upgrade(self):
+        self.g.credit_confirmed(1, 100001, "large")
+        with patch("prizes.secrets.randbelow", return_value=99) as rng:
+            self.g.execute(1, "/boost 100001 2,35", "win")
+            rng.assert_called_once_with(235)
+            self.assertEqual(self.g.balance(1), 235102)
+            self.assertEqual(self.g.clip(1, "win"), "upgrade-2.35-1")
+        with patch("prizes.secrets.randbelow", return_value=100):
+            self.g.execute(1, "/boost 10 2.35", "loss")
+        for value in ["1", "0", "NaN", "-1", "1.025", "1e4", "1.01"]:
+            self.g.execute(1, "/boost 10 " + value, "bad" + value)
+        self.assertEqual(self.g.balance(1), 235092)

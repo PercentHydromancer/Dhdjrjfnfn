@@ -104,7 +104,7 @@ def keyboard(game, uid, cmd, action=None):
             len(parts) == 2
             and parts[1].isascii()
             and parts[1].isdigit()
-            and 1 <= int(parts[1]) <= 100000
+            and 1 <= int(parts[1]) <= 2**53-1
         ):
             cost = int(parts[1])
             if cost <= balance:

@@ -71,7 +71,7 @@ class ArenaTest(TestCase):
         with patch("crash.secrets.randbelow", return_value=100000):
             g.execute(1, "/crash 13 235", "start")
             g.execute(2, "/crash 13 0", "manual")
-        self.now += 7
+        self.now += 17
         g.expire()
         self.assertEqual(g.flight(1)["paid"], 30)
         self.assertIsNone(g.flight(2)["stop"])
