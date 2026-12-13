@@ -44,8 +44,18 @@ section{margin-top:15px}#stats,.columns{display:grid;grid-template-columns:repea
 <button data-tab="people">Игроки<b id="peopleCount"></b><small>Профили и балансы</small></button>
 <button data-tab="payments">Пополнения<b id="totalPaid"></b><small id="paidSummary"></small></button>
 <button data-tab="wallet">Звёзды бота · Вывод владельцу →</button>
+<button data-tab="codes" style="grid-column:span 2">Промокоды · Создать и проверить →</button>
 <button data-tab="controls">Игры и кейсы</button><button data-tab="journal">Журнал</button>
 </div>
+<section data-pane="codes" hidden>
+<h2>Промокоды</h2>
+<form id="new16">
+<label>Название<input id="name16" required minlength="3" maxlength="24" placeholder="Например, GIFT50" autocomplete="off"></label>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<label>Награда, ⭐<input type="number" inputmode="numeric" id="reward16" min="1" max="100000" required></label>
+<label>Активаций<input type="number" inputmode="numeric" id="uses16" min="1" max="100000" required></label></div>
+<small>Одна активация на игрока</small><button class="main">Создать промокод</button></form>
+<div id="all16" style="margin-top:16px"></div></section>
 <section data-pane="payments" hidden><h2>Пополнения</h2><div id="receipts"></div><div class="buttons"><button id="newer">← Новее</button><button id="older">Раньше →</button></div></section>
 <section data-pane="wallet" hidden id="walletBox">
 <div class="row"><b>Баланс бота</b><button id="checkStars">Обновить</button></div><div id="botSum">—</div><p id="reserved"></p>
@@ -84,6 +94,16 @@ function date14(s){return s?new Date(s.replace(' ','T')+'Z').toLocaleString('ru-
 function money(data){
  if(!embedded)return
  $('overview').hidden=false
+ const list=$('all16')
+ list.replaceChildren()
+ for(const p of data.promos||[]){
+  const label=node('div','')
+  label.append(node('b',p.code),node('small',fmt(p.amount)+' · '+p.used+' из '+p.uses))
+  if(p.enabled&&p.used<p.uses)list.append(row(label,'Отключить',()=>{
+    if(confirm('Отключить '+p.code+'?'))task(async()=>render(await request('closePromo',{code:p.code})))
+  },'closed'))
+  else{label.className='entry';label.append(node('small',p.enabled?'Лимит исчерпан':'Отключён'));list.append(label)}
+ }
  held=data.reserved
  const [people,count,total]=data.paymentTotals
  $('paidSummary').textContent='Игроков '+people+' · Платежей '+count
@@ -170,7 +190,7 @@ for(const el of document.querySelectorAll('[data-tab]'))el.onclick=()=>{
 if(embedded){
  $('back').hidden=true
  $('back').onclick=e=>{e.preventDefault();parent.document.getElementById('panel14').close()}
- $('scope').textContent='Введи пароль администратора'
+ $('scope').textContent='При первом входе панель закрепится за этим аккаунтом Mechagram.'
  $('info').hidden=true
 }
 
@@ -227,6 +247,14 @@ function render(data){
  }
  if(!data.log.length)$('log').append(node('p','Изменений пока нет.'))
  for(const item of data.log){const line=node('div',item.detail,'log');line.append(node('br',''),node('small',new Date(item.created.replace(' ','T')+'Z').toLocaleString('ru-RU')));$('log').append(line)}
+}
+$('new16').onsubmit=e=>{
+ e.preventDefault()
+ const code=$('name16').value.trim(),amount=+$('reward16').value,uses=+$('uses16').value
+ if(confirm('Создать '+code+' на '+uses+' активаций по '+fmt(amount)+'? Всего до '+fmt(amount*uses)))task(async()=>{
+  render(await request('newPromo',{code,amount,uses}))
+  $('new16').reset();note('Промокод создан')
+ })
 }
 $('credentials').onsubmit=e=>{e.preventDefault();task(async()=>{
  const password=$('password').value;$('password').value=''

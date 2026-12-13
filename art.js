@@ -228,7 +228,7 @@ function sample(h){
  for(let i=0;i<weights.length;i++){target-=weights[i];if(target<0)return i}
  return 11
 }
-function trajectory(clip,t,seed=12,calm=false){
+function trajectory(clip,t,seed=12,calm=false,chance){
  const [kind,key,val]=clip.split('-'),n=+key,k=progress(t),landed=t>=stopTime
  const pulse=clamp01((t-stopTime)/(1-stopTime))
  if(kind==='stars'){
@@ -236,7 +236,7 @@ function trajectory(clip,t,seed=12,calm=false){
   const rest=steps*(1-k)
   return {kind,n,value:+val,rest,landed,pulse,tick:steps-Math.round(rest)}
  }
- const span=tau/n
+ const span=tau*(chance??1/n)
  const target=+val===1?span*.5:span+(tau-span)*.5
  const jitter=+val===1?span:(tau-span)
  const end=target+(hash(seed+47)-.5)*jitter*.57
@@ -367,14 +367,14 @@ function wheel(c,s,t,still){
  }
  if(!still&&!landed){
   for(let i=1;i<=27;i++){
-   const prev=trajectory('upgrade-'+n+'-'+Number(win),Math.max(0,t-i*.0014),s.seed,s.calm).angle
+   const prev=trajectory('upgrade-'+n+'-'+Number(win),Math.max(0,t-i*.0014),s.seed,s.calm,span/tau).angle
    if(angle-prev>.001)arc(c,0,0,139,prev,angle,'#ffffff0d',15)
   }
  }
  glow(c,0,0,122,accent+'52')
  circ(c,0,0,109,grad(c,-70,-90,78,130,'#7662a9','#261c44','#121023'),accent+'61',2)
  label(c,'×'+n,0,-17,Math.min(77,290/(1+String(n).length)),'#ffffff',820)
- label(c,(100/n<.01?'<0,01':+(100/n).toFixed(2))+'%',0,45,28,'#c7bfdf',550)
+ label(c,(100*span/tau<.01?'<0,01':+(100*span/tau).toFixed(2))+'%',0,45,28,'#c7bfdf',550)
  c.save();c.rotate(angle)
  glow(c,0,-151,48,'#ffec8891')
  shape(c,'M-20 -186Q-22 -193 -15 -193H15Q22 -193 20 -186L5 -132Q0 -119 -5 -132Z',
@@ -573,7 +573,7 @@ function frame(c,clip,t,still=false,options={}){
 
  if(clip.startsWith('duel-'))return duel(c,clip,t,still)
  const {seed=12,calm=false}=options
- const s=trajectory(clip,t,seed,calm)
+ const s=trajectory(clip,t,seed,calm,options.chance)
  c.save();c.scale(c.canvas.width/900,c.canvas.height/480)
  if(s.kind==='stars'&&options.vertical){c.scale(900/360,1);column(c,s,seed)}
  else if(s.kind==='stars')reel(c,s,t,seed)

@@ -454,6 +454,15 @@ dialog.spin9{width:min(94vw,630px);text-align:center;padding:15px}
 .pilot15 i{background:#393350;color:#cfbeff;border-radius:50%;font-style:normal;text-align:center;line-height:30px}.pilot15 b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pilot15 strong{text-align:right;font-size:12px}.mine15 b{color:#c6a9ff}
 .crashRow input{min-width:0;color:white;width:100%}.crashRow{grid-template-columns:minmax(0,1.8fr) repeat(4,minmax(0,1fr))}
 .crash15 .space8{max-height:290px}.pilot15 .plus{color:#61e5b4}.pilot15 .minus{color:#ff829c}
+
+.perks16{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.perks16 button{display:block;background:#202232;text-align:left;padding:14px;border:1px solid #323448;border-radius:16px;min-width:0;font-size:15px}
+.perks16 small{display:block;margin-top:5px;font-weight:500;color:#b9bdd4;font-size:13px}
+.perks16 button:first-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(112deg,#30234c,#251f3d);border-color:#493561}
+.perks16 button:first-child strong{color:#ddc8ff;font-size:17px}
+.perks16 button:last-child small{color:#7eeac2}
+.perkInput{padding:14px;font-size:16px;color:#fff;background:#14151e;border:1px solid #464058;width:100%;border-radius:14px;margin:12px 0}
+#perkNote{overflow-wrap:anywhere;color:#ffbbc5;line-height:1.45;margin:8px 0}
 </style></head>
 <body>
 <header><div class="wrap top">
@@ -1030,6 +1039,35 @@ function transfer(out){
 function fund(){transfer(false)}
 icons.out='M5 19 19 5M6 5H19V18'
 icons.into='M19 5 5 19M5 6V19H18'
+function perks16(){
+ const b=state.benefits
+ if(!b)return ''
+ const next=b.ready*1000>Date.now()?new Date(b.ready*1000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''
+ return '<div class="perks16">'+act('<span>Бонус за приписку<small>'+(next?'Снова '+next:b.tag+' в имени')+'</small></span><strong>+50 ⭐ ›</strong>','tag16')+act('Промокод ›<small>Активировать</small>','promo16')+act('Пригласить ›<small>20% от друзей</small>','invite16')+'</div>'
+}
+function perkDialog(a){
+ const b=state.benefits
+ if(a==='promo16'){
+  popup('Промокод','<form id="claim16"><input class="perkInput" id="code16" required maxlength="24" autocomplete="off" placeholder="Введи промокод" aria-label="Промокод"><div id="perkNote" role="status"></div><button class="primary" type="submit">Активировать</button></form>')
+  $('#claim16').onsubmit=e=>{e.preventDefault();if(!busy)send('/promo '+$('#code16').value.trim())}
+  $('#code16').focus()
+  return
+ }
+ if(a==='tag16'){
+  const ready=b.ready*1000
+  popup('Бонус за приписку','<p>Добавь <b>'+b.tag+'</b> в имя Mechagram и возвращайся за 50 ⭐ каждые 24 часа.</p><div id="perkNote" role="status"></div>'+(ready>Date.now()?'<p>Следующий бонус '+new Date(ready).toLocaleString('ru-RU')+'</p>':cmd('Проверить и получить 50 ⭐','/daily'))+act('Скопировать приписку','copy16','muted wide'))
+ }else{
+  popup('Пригласи друзей','<p>Получай 20% от пополнений новых игроков, которые впервые запустят бота по твоей ссылке. Бонус поступит на игровой баланс.</p><div class="row"><b>Приглашено · '+b.friends+'</b><b class="mint">+'+b.earned+' ⭐</b></div><input id="link16" aria-label="Твоя ссылка" readonly class="perkInput">'+act('Скопировать ссылку','copy16','primary')+'<div role="status" id="perkNote"></div>')
+  $('#link16').value=b.link
+  $('#link16').onclick=e=>e.target.select()
+ }
+ $('[data-act=copy16]').onclick=async e=>{
+  e.stopPropagation()
+  const value=a==='tag16'?b.tag:b.link
+  try{await navigator.clipboard.writeText(value);e.target.textContent='Скопировано'}
+  catch{if($('#link16'))$('#link16').select();if($('#perkNote'))$('#perkNote').textContent='Скопируй вручную · '+value}
+ }
+}
 function profile(){
  if(inBag)return inventory()
  const s=state.stats
@@ -1039,7 +1077,7 @@ function profile(){
  }
  html+='</div></section>'
  if(state.payouts?.length)html+='<section class="box"><h3>Заявки на вывод</h3>'+state.payouts.map(p=>'<div class="line">№'+p.id+' · '+star(p.amount)+'<small>'+({approved:'Одобрено · @caude',paid:'Выплачено',returned:'Возвращено'})[p.status]+'</small></div>').join('')+'</section>'
- html+=album()+'<div class="tabs">'+act('Операции','history')+act('Раунды','rounds')+'</div><section class="box" id="entries"></section></div>'
+ html+=perks16()+album()+'<div class="tabs">'+act('Операции','history')+act('Раунды','rounds')+'</div><section class="box" id="entries"></section></div>'
  app.innerHTML=html
 
  $('[data-act="'+logType+'"]').setAttribute('aria-pressed','true')
@@ -1099,9 +1137,9 @@ function wireBoost(){
   all('[data-x15]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.x15===m))
   if(!error){
    boostBet=n;mult=m
-   Art.frame($('.gameart').getContext('2d'),'upgrade-'+m+'-1',0,true)
+   Art.frame($('.gameart').getContext('2d'),'upgrade-'+m+'-1',0,true,{chance:n/won})
   }
-  $('#preview15').textContent=error||'Шанс '+(100/m<.01?'< 0,01':(100/m).toLocaleString('ru-RU',{maximumFractionDigits:2}))+'% · Прибыль +'+(won-n)+' ⭐ · Риск −'+n+' ⭐'
+  $('#preview15').textContent=error||'Шанс '+(100*n/won<.01?'< 0,01':(100*n/won).toLocaleString('ru-RU',{maximumFractionDigits:2}))+'% · Прибыль +'+(won-n)+' ⭐ · Риск −'+n+' ⭐'
   $('#boost15').innerHTML=error?'<button disabled class="primary">Улучшить</button>':spend('Улучшить '+star(n)+' → '+star(won),'/boost '+n+' '+m,n)
   paint()
  }
@@ -1169,6 +1207,7 @@ function run(show,replay=false){
  const selected=replay&&speed==='off'?'normal':speed
  const duration=durationMs[selected]*(isDuel?.7:1)
  const options={seed,calm:selected==='calm'}
+ if(show.up&&!show.up.item)options.chance=show.up.stake/Math.floor(show.up.stake*Math.round(show.up.factor*100)/100)
  skip=false
  popup(title,'<canvas id="movie" role="img" aria-label="Розыгрыш" width="900" height="'+(isDuel?360:480)+'"></canvas><div id="ending"><div class="track"><div id="fill"></div></div><div class="row"><span id="phase" role="status">Начинаем…</span>'+act('Пропустить','skip','muted')+'</div></div>',false)
  modal.classList.add('theater')
@@ -1239,6 +1278,7 @@ async function send(cmd='',player=uid,code=''){
   document.body.classList.remove('signin13')
   if(!res.ok){
     if(!state){app.innerHTML='<section class="box"><h1>Gift Battle</h1><p></p></section>';app.querySelector('p').textContent=next.error}
+    if(modal.open&&$('#perkNote')){$('#perkNote').textContent=next.error;return}
     return toast(next.error)
   }
   if(next.invoice){
@@ -1323,6 +1363,8 @@ document.addEventListener('click',e=>{
  if(a==='arena9')preparing=false
  if(d.plus&&draft.length<5)draft.push(+d.plus)
  if(d.minus&&draft.includes(+d.minus))draft.splice(draft.lastIndexOf(+d.minus),1)
+ if(['promo16','invite16','tag16'].includes(a))return perkDialog(a)
+ if(b.closest('#claim16'))return
  if(d.cmd)return send(d.cmd)
  if(d.nav){clearTimeout(timer);$("#toast").textContent="";preparing=inBag=gameOpen=false;tab=d.nav;render();window.scrollTo(0,0);return}
  if(a==='close')return modal.close()

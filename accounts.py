@@ -45,7 +45,11 @@ def login_code(g, user, event):
     with g.transaction():
         if g.db.execute("SELECT 1 FROM outbox WHERE event=?", (event,)).fetchone():
             return None
-        profile = {k: user[k] for k in ("id", "username", "first_name", "photo_url") if k in user}
+        profile = {
+            k: user[k]
+            for k in ("id", "username", "first_name", "last_name", "photo_url")
+            if k in user
+        }
         g.db.execute("DELETE FROM login_codes WHERE expires<=? OR uid=?", (g.clock(), user["id"]))
         g.db.execute(
             "INSERT INTO login_codes VALUES(?,?,?,?)",

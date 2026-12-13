@@ -3,6 +3,7 @@
 import secrets
 import time
 
+import benefits
 from arena import Arena, lineup
 from crash import Flights
 from prizes import GAMES, Prizes, number
@@ -16,6 +17,7 @@ class GiftBattle(Wallet, Prizes, Flights, Arena):
         self.setup_items()
         self.setup_flights()
         self.setup_arena()
+        benefits.setup(self.db)
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS login_codes(key TEXT PRIMARY KEY,uid INTEGER UNIQUE,profile TEXT,expires REAL);
         CREATE TABLE IF NOT EXISTS app_access(key TEXT PRIMARY KEY,profile TEXT,expires REAL);

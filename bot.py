@@ -13,7 +13,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from accounts import login_code, register, reserve
+import benefits
+from accounts import login_code, reserve
 from game import GiftBattle, RuleError
 from menu import keyboard
 from payments import Orders
@@ -225,7 +226,7 @@ class Bot:
             self.ack("answerCallbackQuery", callback_query_id=cb["id"])
         if not valid_user(chat, sender) or type(msg.get("message_id")) != int:
             return
-        nick = register(self.game, sender)
+        nick = benefits.enter(self, sender, "" if cb else str(msg.get("text", "")))
         event = f"update:{update['update_id']}"
         cmd = "/balance"
         action = None
@@ -532,6 +533,8 @@ def main():
     me = api.call("getMe")
     if not me.get("is_bot") or str(me.get("id")) != token.split(":")[0]:
         raise SystemExit("Проверь данные бота.")
+    if re.fullmatch(r"[a-zA-Z0-9_]+", me.get("username", "")):
+        os.environ["GB_BOT_USERNAME"] = me["username"]
     game.db.execute("CREATE TABLE IF NOT EXISTS bot_identity(id INTEGER PRIMARY KEY)")
     game.db.execute(
         "INSERT INTO bot_identity SELECT ? WHERE NOT EXISTS(SELECT 1 FROM bot_identity)",

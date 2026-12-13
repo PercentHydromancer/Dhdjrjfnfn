@@ -13,6 +13,7 @@ from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer
 
 import admin
+import benefits
 import treasury
 from accounts import authenticate, feed, register, reserve
 from bot import Bot, RemoteError, play
@@ -49,7 +50,15 @@ def handle(bot, user, req, guest=False):
     notice = ""
     clip = None
     args = cmd.split()
-    if args and args[0] in ("/deposit", "/withdraw"):
+    if args and args[0] in ("/daily", "/promo"):
+        if guest:
+            raise RuleError("Войди через Mechagram.")
+        notice = (
+            benefits.daily(bot, user)
+            if cmd == "/daily"
+            else benefits.redeem(g, uid, cmd.partition(" ")[2])
+        )
+    elif args and args[0] in ("/deposit", "/withdraw"):
         if len(args) != 2 or not re.fullmatch("[0-9]{1,6}", args[1]):
             raise RuleError("Укажи целую сумму.")
         amount = int(args[1])
@@ -102,6 +111,7 @@ def handle(bot, user, req, guest=False):
     data.update(
         me={"id": uid, "nick": nick},
         guest=guest,
+        benefits=None if guest else benefits.profile(g, uid),
         portraits={
             r[0]: r[1]
             for r in g.db.execute(
@@ -144,12 +154,14 @@ class Web(Handler):
         if not self.server.token or not os.getenv("GB_ADMIN_HASH"):
             raise PermissionError
         uid = user["id"]
-        if os.getenv("GB_ADMIN_ID") and str(uid) != os.getenv("GB_ADMIN_ID"):
+        if not benefits.allowed(self.game, uid):
             raise PermissionError
         g = self.game
         status, data = self.access.check(
             req, self.headers.get("X-GB-Session", ""), "owner", str(uid)
         )
+        if status == 200 and req.get("op") == "login":
+            benefits.bind(g, uid)
         if data is not None:
             return self.reply(status, data)
         op = req.get("op")
@@ -159,9 +171,14 @@ class Web(Handler):
             )
         if op == "withdrawOwner":
             return self.reply(200, treasury.withdraw(g, self.server.api, uid, req))
-        if op != "view":
+        if op in ("newPromo", "closePromo"):
+            benefits.change(g, req)
+        elif op != "view":
             admin.change(g, req)
-        self.reply(200, {**admin.snapshot(g, req), **treasury.summary(g, req)})
+        self.reply(
+            200,
+            {**admin.snapshot(g, req), **treasury.summary(g, req), "promos": benefits.listing(g)},
+        )
 
     def do_GET(self):
         path = self.path.split("?")[0]
@@ -192,7 +209,7 @@ class Web(Handler):
             with closing_db(self.server.path) as g:
                 self.game = g
                 if self.path == "/api/admin":
-                    if not os.getenv("GB_ADMIN_FILE"):
+                    if self.server.token or not os.getenv("GB_ADMIN_FILE"):
                         raise PermissionError
                     return super().do_POST()
                 size = int(self.headers.get("Content-Length", 0))
@@ -223,9 +240,7 @@ class Web(Handler):
                         result["access"] = ticket
                 if "me" in result:
                     result["adminEnabled"] = bool(
-                        token
-                        and os.getenv("GB_ADMIN_HASH")
-                        and os.getenv("GB_ADMIN_ID", str(user["id"])) == str(user["id"])
+                        token and os.getenv("GB_ADMIN_HASH") and benefits.allowed(g, user["id"])
                     )
                 if result.get("show"):
                     result["serverTime"] = g.clock()

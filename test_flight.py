@@ -168,7 +168,7 @@ class FlightTest(TestCase):
         self.g.credit_confirmed(1, 100001, "large")
         with patch("prizes.secrets.randbelow", return_value=99) as rng:
             self.g.execute(1, "/boost 100001 2,35", "win")
-            rng.assert_called_once_with(235)
+            rng.assert_called_once_with(235002)
             self.assertEqual(self.g.balance(1), 235102)
             self.assertEqual(self.g.clip(1, "win"), "upgrade-2.35-1")
         with patch("prizes.secrets.randbelow", return_value=100):

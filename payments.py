@@ -2,6 +2,7 @@
 
 import secrets
 
+import benefits
 from wallet import RuleError
 
 PACKS = (25, 50, 100, 250, 500)
@@ -73,6 +74,7 @@ class Orders:
             amount = p["total_amount"]
             self.db.execute("UPDATE orders SET charge=? WHERE payload=?", (charge, key))
             self.game._post(uid, amount, "Пополнение XTR", "xtr:" + charge)
+            benefits.commission(self.game, uid, amount, charge)
             return f"Зачислено {amount} ⭐. Баланс {self.game.balance(uid)} ⭐."
 
     def support(self, uid, contact):

@@ -1,5 +1,6 @@
 """Игровые предметы и серверные таблицы шансов."""
 
+import math
 import re
 import secrets
 
@@ -305,11 +306,9 @@ class Prizes:
                 )
             m = str(points // 100) + (f".{points % 100:02d}".rstrip("0") if points % 100 else "")
             self._post(uid, -stake, f"Апгрейд ×{m}", "boost:" + action)
-            won = (
-                secrets.randbelow(points // 100) == 0
-                if points % 100 == 0
-                else secrets.randbelow(points) < 100
-            )
+            # Equal expected stake and return, even after rounding down to whole stars.
+            divisor = math.gcd(stake, payout)
+            won = secrets.randbelow(payout // divisor) < stake // divisor
             if won:
                 self._post(uid, payout, "Выигрыш в апгрейде", "boost-win:" + action)
             return self._record(
