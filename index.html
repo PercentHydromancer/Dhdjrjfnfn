@@ -598,6 +598,12 @@ async function watch(){
   const next=await res.json()
   if(busy||current!==state)return
   live(next.feed)
+  if(next.perks&&state.benefits){
+   const b=state.benefits,added=next.perks.friends-b.friends
+   Object.assign(b,next.perks)
+   if(added>0)toast('🤝 По твоей ссылке зашёл '+b.recent[0]+(added>1?' и ещё '+(added-1):''))
+   refresh18(b)
+  }
   if(next.balance!==state.balance&&!modal.open){
    if(tab==='profile'&&!inBag)return send()
    state.balance=next.balance
@@ -614,7 +620,18 @@ function payment(out){
  popup(out?'Вывод':'Пополнение','<p>На балансе '+star(balance())+'</p><div class="packs">'+presets.map(n=>'<button data-pack="'+n+'">'+n+'</button>').join('')+'</div><form id="payForm"><label for="amount">Сумма в звёздах</label><div class="amountRow"><input type="number" id="amount" inputmode="numeric" min="1" max="'+max+'" required step="1" value="'+Math.min(25,max)+'" placeholder="Своя сумма"></div><p>'+(state.guest?'Для операций со звёздами войди через бота Mechagram.':out?'Сумма будет зарезервирована. Выплату проводит менеджер @caude.':'1 XTR = 1 игровая звезда. Зачисление после подтверждения Mechagram.')+'</p><button class="wide '+(out?'green':'blue')+'" '+(state.guest||!max?'disabled':'')+'>'+(out?'Вывести':'Пополнить')+'</button></form>')
  const amount=$('#amount')
  for(const b of all('[data-pack]'))b.onclick=()=>{amount.value=b.dataset.pack;amount.oninput()}
- amount.oninput=()=>all('[data-pack]').forEach(b=>b.setAttribute('aria-pressed',amount.value===b.dataset.pack))
+ const note=document.createElement('p')
+ note.className='mint';note.style.overflowWrap='anywhere'
+ amount.parentElement.after(note)
+ amount.oninput=()=>{
+  all('[data-pack]').forEach(b=>b.setAttribute('aria-pressed',amount.value===b.dataset.pack))
+  const bonus=state.benefits?.bonus,n=amount.valueAsNumber
+  note.hidden=out||!bonus||!amount.validity.valid
+  if(!note.hidden){
+   const extra=Math.floor(n*bonus.percent/100)
+   note.textContent=bonus.code+' · +'+bonus.percent+'% · '+(extra?'Бонус '+extra+' ⭐ · Итого '+(n+extra)+' ⭐':'От '+Math.ceil(100/bonus.percent)+' ⭐. При меньшей сумме бонус сохранится.')
+  }
+ }
  amount.oninput()
  $('#payForm').onsubmit=e=>{
    e.preventDefault()
@@ -1056,13 +1073,25 @@ function perks16(){
   (reward?'<strong>'+reward+'</strong>':''),action)
  return '<div class="perks16">'+
   row('tag16','🎁','Бонус за приписку',next?'Снова '+next:b.tag,'+50 ⭐')+
-  row('promo16','🎟️','Промокод','Ввести код')+
-  row('invite16','🤝','Пригласить друзей','От их пополнений','20%')+'</div>'
+  row('promo16','🎟️','Промокод',promo18(b))+
+  row('invite16','🤝','Пригласить друзей','Приглашено · '+b.friends,'20%')+'</div>'
+}
+function promo18(b){return b.bonus?'+'+b.bonus.percent+'% к пополнению':'Ввести код'}
+function refresh18(b){
+ const friends=$('[data-act=invite16] small'),promo=$('[data-act=promo16] small')
+ if(friends)friends.textContent='Приглашено · '+b.friends
+ if(promo)promo.textContent=promo18(b)
+ if($('#friends18')){
+  $('#friends18').textContent='Приглашено · '+b.friends
+  $('#earned18').textContent='+'+b.earned+' ⭐'
+  $('#recent18').textContent=b.recent.length?'Последние приглашённые · '+b.recent.join(', '):'Пока никто не присоединился'
+ }
+ if($('#payForm'))$('#amount').oninput()
 }
 function perkDialog(a){
  const b=state.benefits
  if(a==='promo16'){
-  popup('Промокод','<form id="claim16"><input class="perkInput" id="code16" required maxlength="24" autocomplete="off" placeholder="Введи промокод" aria-label="Промокод"><div id="perkNote" role="status"></div><button class="primary" type="submit">Активировать</button></form>')
+  popup('Промокод',(b.bonus?'<p style="overflow-wrap:anywhere">'+b.bonus.code+' · +'+b.bonus.percent+'% к следующему пополнению. Бонусы не суммируются.</p>'+act('Пополнить','fund','primary'):'')+'<form id="claim16"><input class="perkInput" id="code16" required maxlength="24" autocomplete="off" placeholder="Введи промокод" aria-label="Промокод"><div id="perkNote" role="status"></div><button class="primary" type="submit">Активировать</button></form>')
   $('#claim16').onsubmit=e=>{e.preventDefault();if(!busy)send('/promo '+$('#code16').value.trim())}
   $('#code16').focus()
   return
@@ -1071,7 +1100,14 @@ function perkDialog(a){
   const ready=b.ready*1000
   popup('Бонус за приписку','<p>Добавь <b>'+b.tag+'</b> в имя Mechagram и возвращайся за 50 ⭐ каждые 24 часа.</p><div id="perkNote" role="status"></div>'+(ready>Date.now()?'<p>Следующий бонус '+new Date(ready).toLocaleString('ru-RU')+'</p>':cmd('Проверить и получить 50 ⭐','/daily'))+act('Скопировать приписку','copy16','muted wide'))
  }else{
-  popup('Пригласи друзей','<p>Получай 20% от пополнений новых игроков, которые впервые запустят бота по твоей ссылке. Бонус поступит на игровой баланс.</p><div class="row"><b>Приглашено · '+b.friends+'</b><b class="mint">+'+b.earned+' ⭐</b></div><input id="link16" aria-label="Твоя ссылка" readonly class="perkInput">'+act('Скопировать ссылку','copy16','primary')+'<div role="status" id="perkNote"></div>')
+  popup('Пригласи друзей','<p>Получай 20% от пополнений друзей. Другу нужно принять приглашение до первого пополнения.</p><div class="row"><b id="friends18"></b><b id="earned18" class="mint"></b></div><input id="link16" aria-label="Твоя ссылка" readonly class="perkInput">'+act('Скопировать ссылку','copy16','primary')+'<p id="recent18" style="overflow-wrap:anywhere"></p>'+(b.linked?'<small>Ты уже принял приглашение</small>':'<details><summary>Меня пригласили</summary><form id="join18"><input class="perkInput" id="ref18" required placeholder="Вставь ссылку друга"><button class="primary">Принять приглашение</button></form></details>')+'<div role="status" id="perkNote"></div>')
+  refresh18(b)
+  if($('#join18'))$('#join18').onsubmit=e=>{
+   e.preventDefault()
+   const match=$('#ref18').value.trim().match(/(?:^|[?&]start=)gb_([a-f0-9]{24})(?:$|[&#])/i)
+   if(!match){$('#perkNote').textContent='Вставь ссылку друга из Gift Battle';return}
+   if(!busy)send('/invite '+match[1].toLowerCase())
+  }
   $('#link16').value=b.link
   $('#link16').onclick=e=>e.target.select()
  }
@@ -1378,7 +1414,7 @@ document.addEventListener('click',e=>{
  if(d.plus&&draft.length<5)draft.push(+d.plus)
  if(d.minus&&draft.includes(+d.minus))draft.splice(draft.lastIndexOf(+d.minus),1)
  if(['promo16','invite16','tag16'].includes(a))return perkDialog(a)
- if(b.closest('#claim16'))return
+ if(b.closest('#claim16,#join18,#payForm'))return
  if(d.cmd)return send(d.cmd)
  if(d.nav){clearTimeout(timer);$("#toast").textContent="";preparing=inBag=gameOpen=false;tab=d.nav;render();window.scrollTo(0,0);return}
  if(a==='close')return modal.close()

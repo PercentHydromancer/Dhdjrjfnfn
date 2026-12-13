@@ -29,6 +29,8 @@ def verify(raw, token):
         user = json.loads(data["user"])
         if type(user["id"]) != int or not 0 < user["id"] < 2**53 or user.get("is_bot"):
             raise ValueError
+        if data.get("start_param"):
+            user["start_param"] = data["start_param"]
         return user
     except (ValueError, TypeError, KeyError, AttributeError):
         raise PermissionError from None

@@ -17,6 +17,8 @@ def setup(db):
     CREATE TABLE IF NOT EXISTS first_admin(id INTEGER PRIMARY KEY CHECK(id=1),uid INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS daily(uid INTEGER PRIMARY KEY,claimed INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS promos(code TEXT PRIMARY KEY,amount INTEGER NOT NULL,uses INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS rates(code TEXT PRIMARY KEY,percent INTEGER NOT NULL CHECK(percent BETWEEN 1 AND 100));
+    CREATE TABLE IF NOT EXISTS active_bonus(uid INTEGER PRIMARY KEY,code TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS redemptions(code TEXT,uid INTEGER,PRIMARY KEY(code,uid));
     CREATE TABLE IF NOT EXISTS links(uid INTEGER PRIMARY KEY,token TEXT UNIQUE NOT NULL);
     CREATE TABLE IF NOT EXISTS invites(uid INTEGER PRIMARY KEY,parent INTEGER NOT NULL,volume INTEGER NOT NULL DEFAULT 0,CHECK(uid<>parent));
@@ -46,18 +48,72 @@ def enter(bot, sender, text):
     if not match:
         return register(g, sender)
     with g.transaction():
-        existing = g.db.execute("SELECT 1 FROM profiles WHERE uid=?", (uid,)).fetchone()
         nick = register(g, sender)
-        parent = g.db.execute("SELECT uid FROM links WHERE token=?", (match[1].lower(),)).fetchone()
-        if parent and not existing and parent[0] != uid:
-            g.db.execute("INSERT INTO invites(uid,parent) VALUES(?,?)", (uid, parent[0]))
-            bot.queue(
-                f"invite:{uid}",
-                "sendMessage",
-                chat_id=parent[0],
-                text=f"По вашей ссылке в Gift Battle зашёл {nick}. Вам начисляется 20% от его пополнений.",
-            )
+        attach(bot, uid, nick, match[1])
         return nick
+
+
+def attach(bot, uid, nick, token):
+    """Runs with registration and notification in one write transaction."""
+    db = bot.game.db
+    parent = db.execute("SELECT uid FROM links WHERE token=?", (token.lower(),)).fetchone()
+    if not parent:
+        return "Ссылка не найдена."
+    if parent[0] == uid:
+        return "Это твоя ссылка."
+    if db.execute("SELECT 1 FROM invites WHERE uid=?", (uid,)).fetchone():
+        return "Приглашение уже принято."
+    if db.execute("SELECT 1 FROM orders WHERE uid=? AND charge IS NOT NULL", (uid,)).fetchone():
+        return "Приглашение можно принять только до первого пополнения."
+    if db.execute(
+        """WITH RECURSIVE chain(id) AS (
+        SELECT ? UNION SELECT parent FROM invites JOIN chain ON invites.uid=chain.id)
+        SELECT 1 FROM chain WHERE id=?""",
+        (parent[0], uid),
+    ).fetchone():
+        return "Взаимные приглашения недоступны."
+    db.execute("INSERT INTO invites(uid,parent) VALUES(?,?)", (uid, parent[0]))
+    bot.queue(
+        f"invite:{uid}",
+        "sendMessage",
+        chat_id=parent[0],
+        text=f"🤝 По вашей ссылке в Gift Battle зашёл {nick}. Вам начисляется 20% от его пополнений.",
+    )
+    return "Приглашение принято."
+
+
+def active(g, uid):
+    row = g.db.execute(
+        "SELECT code,percent FROM active_bonus JOIN rates USING(code) WHERE uid=?", (uid,)
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def award(g, uid, amount, charge):
+    bonus = active(g, uid)
+    if not bonus:
+        return ""
+    extra = amount * bonus["percent"] // 100
+    if not extra:
+        return " Бонус сохранён до большего пополнения."
+    g._post(uid, extra, "Бонус за пополнение · " + bonus["code"], "extra:" + charge)
+    g.db.execute("DELETE FROM active_bonus WHERE uid=?", (uid,))
+    return f" Бонус {bonus['code']} +{extra} ⭐."
+
+
+def updates(g, uid):
+    recent = [
+        r[0]
+        for r in g.db.execute(
+            """SELECT coalesce(p.nick,'Игрок') FROM invites i
+         LEFT JOIN profiles p ON p.uid=i.uid WHERE i.parent=? ORDER BY i.rowid DESC LIMIT 10""",
+            (uid,),
+        )
+    ]
+    count, earned = g.db.execute(
+        "SELECT count(*),coalesce(sum(volume/5),0) FROM invites WHERE parent=?", (uid,)
+    ).fetchone()
+    return {"friends": count, "earned": earned, "recent": recent, "bonus": active(g, uid)}
 
 
 def commission(g, uid, amount, charge):
@@ -76,14 +132,11 @@ def profile(g, uid):
         g.db.execute("INSERT OR IGNORE INTO links VALUES(?,?)", (uid, secrets.token_hex(12)))
         row = g.db.execute("SELECT token FROM links WHERE uid=?", (uid,)).fetchone()
     username = os.getenv("GB_BOT_USERNAME", "GiftBattlesBot")
-    count, earned = g.db.execute(
-        "SELECT count(*),coalesce(sum(volume/5),0) FROM invites WHERE parent=?", (uid,)
-    ).fetchone()
     last = g.db.execute("SELECT claimed FROM daily WHERE uid=?", (uid,)).fetchone()
     return {
         "link": f"https://t.me/{username}?start=gb_{row[0]}",
-        "friends": count,
-        "earned": earned,
+        **updates(g, uid),
+        "linked": bool(g.db.execute("SELECT 1 FROM invites WHERE uid=?", (uid,)).fetchone()),
         "tag": TAG,
         "ready": last[0] + DAY if last else 0,
     }
@@ -130,14 +183,25 @@ def change(g, req):
     code = code_of(req.get("code"))
     with g.transaction():
         if req["op"] == "newPromo":
-            amount, uses = req.get("amount"), req.get("uses")
-            if not all(type(v) == int and 1 <= v <= 100000 for v in (amount, uses)):
-                raise RuleError("Сумма и лимит должны быть от 1 до 100 000.")
+            kind = req.get("kind", "stars")
+            amount, uses, rate = req.get("amount", 0), req.get("uses"), req.get("percent", 0)
+            if kind not in ("stars", "deposit", "both") or any(
+                type(v) != int for v in (amount, uses, rate)
+            ):
+                raise RuleError("Проверь тип промокода и числа.")
+            if not 1 <= uses <= 100000 or not (
+                amount == 0 if kind == "deposit" else 1 <= amount <= 100000
+            ):
+                raise RuleError("Проверь сумму и лимит активаций.")
+            if not (rate == 0 if kind == "stars" else 1 <= rate <= 100):
+                raise RuleError("Бонус за пополнение от 1 до 100%.")
             if not g.db.execute(
                 "INSERT OR IGNORE INTO promos(code,amount,uses) VALUES(?,?,?)", (code, amount, uses)
             ).rowcount:
                 raise RuleError("Такой промокод уже существует.")
-            detail = f"Создан {code} · {amount} ⭐ · лимит {uses}"
+            if rate:
+                g.db.execute("INSERT INTO rates VALUES(?,?)", (code, rate))
+            detail = f"Создан {code} · {amount} ⭐ · {rate}% · лимит {uses}"
         else:
             if not g.db.execute(
                 "UPDATE promos SET enabled=0 WHERE code=? AND enabled=1", (code,)
@@ -153,7 +217,7 @@ def listing(g):
     return [
         dict(r)
         for r in g.db.execute(
-            "SELECT *, (SELECT count(*) FROM redemptions r WHERE r.code=p.code) AS used FROM promos p ORDER BY rowid DESC"
+            "SELECT p.*,coalesce(rates.percent,0) AS percent, (SELECT count(*) FROM redemptions r WHERE r.code=p.code) AS used FROM promos p LEFT JOIN rates USING(code) ORDER BY p.rowid DESC"
         )
     ]
 
@@ -162,7 +226,8 @@ def redeem(g, uid, value):
     code = code_of(value)
     with g.transaction():
         row = g.db.execute(
-            "SELECT amount,uses FROM promos WHERE code=? AND enabled=1", (code,)
+            "SELECT amount,uses,percent FROM promos LEFT JOIN rates USING(code) WHERE code=? AND enabled=1",
+            (code,),
         ).fetchone()
         if not row:
             raise RuleError("Промокод не найден или отключён.")
@@ -174,5 +239,13 @@ def redeem(g, uid, value):
         ):
             raise RuleError("Лимит активаций исчерпан.")
         g.db.execute("INSERT INTO redemptions VALUES(?,?)", (code, uid))
-        g._post(uid, row["amount"], "Промокод " + code, f"promo:{uid}:{code}")
-    return f"Промокод {code} · +{row['amount']} ⭐"
+        parts = []
+        if row["percent"]:
+            if active(g, uid):
+                raise RuleError("Сначала используй активный бонус к пополнению.")
+            g.db.execute("INSERT INTO active_bonus VALUES(?,?)", (uid, code))
+            parts.append(f"+{row['percent']}% к следующему пополнению")
+        if row["amount"]:
+            g._post(uid, row["amount"], "Промокод " + code, f"promo:{uid}:{code}")
+            parts.insert(0, f"+{row['amount']} ⭐")
+    return f"Промокод {code} · " + " · ".join(parts)

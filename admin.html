@@ -51,9 +51,12 @@ section{margin-top:15px}#stats,.columns{display:grid;grid-template-columns:repea
 <h2>Промокоды</h2>
 <form id="new16">
 <label>Название<input id="name16" required minlength="3" maxlength="24" placeholder="Например, GIFT50" autocomplete="off"></label>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-<label>Награда, ⭐<input type="number" inputmode="numeric" id="reward16" min="1" max="100000" required></label>
+<label>Тип промокода<select id="kind18"><option value="stars">⭐ Звёзды сразу</option><option value="deposit">💳 Бонус к пополнению</option><option value="both">🎁 2 в 1</option></select></label>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px">
+<label>Сразу, ⭐<input type="number" inputmode="numeric" id="reward16" min="1" max="100000" required></label>
+<label hidden>Бонус, %<input type="number" inputmode="numeric" id="rate18" min="1" max="100" required disabled></label>
 <label>Активаций<input type="number" inputmode="numeric" id="uses16" min="1" max="100000" required></label></div>
+<small hidden id="hint18">От 1 до 100% на одно подтверждённое пополнение. Округление вниз до целой звезды.</small>
 <small>Одна активация на игрока</small><button class="main">Создать промокод</button></form>
 <div id="all16" style="margin-top:16px"></div></section>
 <section data-pane="payments" hidden><h2>Пополнения</h2><div id="receipts"></div><div class="buttons"><button id="newer">← Новее</button><button id="older">Раньше →</button></div></section>
@@ -98,7 +101,7 @@ function money(data){
  list.replaceChildren()
  for(const p of data.promos||[]){
   const label=node('div','')
-  label.append(node('b',p.code),node('small',fmt(p.amount)+' · '+p.used+' из '+p.uses))
+  label.append(node('b',p.code),node('small',promoLabel(p.amount,p.percent)+' · '+p.used+' из '+p.uses))
   if(p.enabled&&p.used<p.uses)list.append(row(label,'Отключить',()=>{
     if(confirm('Отключить '+p.code+'?'))task(async()=>render(await request('closePromo',{code:p.code})))
   },'closed'))
@@ -248,12 +251,22 @@ function render(data){
  if(!data.log.length)$('log').append(node('p','Изменений пока нет.'))
  for(const item of data.log){const line=node('div',item.detail,'log');line.append(node('br',''),node('small',new Date(item.created.replace(' ','T')+'Z').toLocaleString('ru-RU')));$('log').append(line)}
 }
+function promoLabel(amount,percent){
+ return [amount?fmt(amount)+' сразу':'',percent?'+'+percent+'% к пополнению':''].filter(Boolean).join(' и ')
+}
+function fields18(){
+ const kind=$('kind18').value
+ $('reward16').parentElement.hidden=$('reward16').disabled=kind==='deposit'
+ $('hint18').hidden=$('rate18').parentElement.hidden=$('rate18').disabled=kind==='stars'
+}
+$('kind18').onchange=fields18
+fields18()
 $('new16').onsubmit=e=>{
  e.preventDefault()
- const code=$('name16').value.trim(),amount=+$('reward16').value,uses=+$('uses16').value
- if(confirm('Создать '+code+' на '+uses+' активаций по '+fmt(amount)+'? Всего до '+fmt(amount*uses)))task(async()=>{
-  render(await request('newPromo',{code,amount,uses}))
-  $('new16').reset();note('Промокод создан')
+ const code=$('name16').value.trim(),kind=$('kind18').value,amount=kind==='deposit'?0:+$('reward16').value,uses=+$('uses16').value,percent=kind==='stars'?0:+$('rate18').value
+ if(confirm('Создать '+code+'? '+promoLabel(amount,percent)+' · Активаций '+uses+'. Максимум '+fmt((amount+1000*percent)*uses)))task(async()=>{
+  render(await request('newPromo',{code,amount,uses,kind,percent}))
+  $('new16').reset();fields18();note('Промокод создан')
  })
 }
 $('credentials').onsubmit=e=>{e.preventDefault();task(async()=>{

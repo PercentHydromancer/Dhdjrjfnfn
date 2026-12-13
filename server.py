@@ -31,7 +31,11 @@ def handle(bot, user, req, guest=False):
         return g.live_round(uid)
     g.expire()
     if cmd == "/live":
-        return {"feed": feed(g), "balance": g.balance(uid)}
+        return {
+            "feed": feed(g),
+            "balance": g.balance(uid),
+            "perks": None if guest else benefits.updates(g, uid),
+        }
     if cmd == "/rooms":
         return {
             "ids": [
@@ -42,7 +46,12 @@ def handle(bot, user, req, guest=False):
             ],
             "pending": bool(g.db.execute("SELECT 1 FROM alerts WHERE uid=?", (uid,)).fetchone()),
         }
-    nick = register(g, user)
+    start = user.get("start_param")
+    nick = (
+        benefits.enter(bot, user, "/start " + start)
+        if not guest and not cmd and isinstance(start, str)
+        else register(g, user)
+    )
     event = req.get("event", "")
     if cmd and not re.fullmatch("[a-zA-Z0-9-]{12,64}", event):
         raise ValueError
@@ -50,7 +59,12 @@ def handle(bot, user, req, guest=False):
     notice = ""
     clip = None
     args = cmd.split()
-    if args and args[0] in ("/daily", "/promo"):
+    if args and args[0] == "/invite":
+        if guest or len(args) != 2 or not re.fullmatch("[a-f0-9]{24}", args[1]):
+            raise RuleError("Проверь приглашение.")
+        with g.transaction():
+            notice = benefits.attach(bot, uid, nick, args[1])
+    elif args and args[0] in ("/daily", "/promo"):
         if guest:
             raise RuleError("Войди через Mechagram.")
         notice = (
