@@ -199,6 +199,8 @@ class Handler(AdminHandler):
                 ".dockerignore",
                 "gifts.json",
                 "admin.py",
+                "treasury.py",
+                "test_treasury.py",
                 "admin.html",
                 "test_v5.py",
                 "bot.py",

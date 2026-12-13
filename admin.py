@@ -1,5 +1,6 @@
 """Private localhost console. The demo supplies an isolated game per browser."""
 
+import functools
 import getpass
 import hashlib
 import hmac
@@ -8,6 +9,7 @@ import os
 import re
 import secrets
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -17,7 +19,7 @@ from prizes import MODES
 
 ROOT = Path(__file__).resolve().parent
 PASSWORD_FILE = Path(os.environ.get("GB_ADMIN_FILE", ROOT / ".admin-password"))
-USERS = "SELECT uid FROM ledger UNION SELECT uid FROM actions"
+USERS = "SELECT uid FROM ledger UNION SELECT uid FROM actions UNION SELECT uid FROM profiles"
 LIFETIME = 1800
 
 
@@ -35,11 +37,23 @@ def configure(password):
     os.replace(temp, PASSWORD_FILE)
 
 
+def synchronized(fn):
+    lock = threading.Lock()
+
+    @functools.wraps(fn)
+    def protected(*args, **kwargs):
+        with lock:
+            return fn(*args, **kwargs)
+
+    return protected
+
+
 class Access:
     def __init__(self):
         self.sessions = {}
         self.attempts = {}
 
+    @synchronized
     def check(self, req, header, address, scope):
         now = time.monotonic()
         self.sessions = {key: value for key, value in self.sessions.items() if value[0] > now}
@@ -50,10 +64,14 @@ class Access:
             if n >= 5:
                 return 429, {"error": "Слишком много попыток. Попробуй через минуту."}
             try:
-                raw = PASSWORD_FILE.read_bytes()
+                raw = (
+                    bytes.fromhex(os.environ["GB_ADMIN_HASH"])
+                    if address == "owner" and os.getenv("GB_ADMIN_HASH")
+                    else PASSWORD_FILE.read_bytes()
+                )
                 if len(raw) != 48:
                     raise OSError
-            except OSError:
+            except (OSError, ValueError):
                 return 503, {
                     "error": "Сначала настрой пароль на сервере через python3 admin.py --setup."
                 }
@@ -85,14 +103,17 @@ def snapshot(g, req):
     q = req.get("search", "")
     if not isinstance(q, str) or not re.fullmatch(r"[0-9]{0,18}", q):
         raise RuleError("Укажи ID цифрами.")
+    offset = req.get("playerPage", 0)
+    if type(offset) != int or not 0 <= offset <= 1000000:
+        raise RuleError("Проверь страницу.")
     players = [
         dict(r)
         for r in g.db.execute(
-            f"""SELECT uid,
+            f"""SELECT uid,(SELECT nick FROM profiles WHERE uid=p.uid) AS nick,
         (SELECT coalesce(sum(amount),0) FROM ledger l WHERE l.uid=p.uid) as balance,
         (SELECT count(*) FROM rounds r WHERE r.uid=p.uid) as rounds
-        FROM ({USERS}) p WHERE ?='' OR CAST(uid AS TEXT) LIKE ? ORDER BY uid=? DESC,uid LIMIT 50""",
-            (q, q + "%", int(q or 0)),
+        FROM ({USERS}) p WHERE ?='' OR CAST(uid AS TEXT) LIKE ? ORDER BY uid=? DESC,uid LIMIT 51 OFFSET ?""",
+            (q, q + "%", int(q or 0), offset * 50),
         )
     ]
     totals = g.db.execute(f"""SELECT (SELECT count(*) FROM ({USERS})),
@@ -100,7 +121,9 @@ def snapshot(g, req):
         (SELECT count(*) FROM rounds),
         (SELECT count(*) FROM battles WHERE status='open')""").fetchone()
     return {
-        "players": players,
+        "players": players[:50],
+        "playerPage": offset,
+        "morePlayers": len(players) > 50,
         "totals": list(totals),
         "modes": MODES,
         "disabled": g.disabled(),

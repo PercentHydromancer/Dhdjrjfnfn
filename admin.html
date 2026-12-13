@@ -21,15 +21,43 @@ section{margin-top:15px}#stats,.columns{display:grid;grid-template-columns:repea
 #notice:not(:empty),#warn:not(:empty){position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#453d60;border-radius:15px;width:max-content;max-width:90%;padding:14px;z-index:5;box-shadow:0 6px 30px #0005}
 #warn:not(:empty){position:static;transform:none;width:auto;color:#ffd2d2;margin-top:12px;padding:8px}
 @media(max-width:680px){#stats{grid-template-columns:repeat(2,1fr);gap:8px}.columns{grid-template-columns:1fr;gap:0}body{padding:17px 12px 60px}.stat{padding:14px}section{padding:15px}.stat strong{font-size:22px}#login{padding:20px}}
+
+#overview{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}
+#overview button{text-align:left;padding:13px;border-radius:15px;background:#1f2031}
+#overview button[aria-pressed=true]{background:#432f78;border-color:#9673ed}
+#overview button:nth-child(3){grid-column:span 2}
+#overview small,section small,.log small{display:block;font-weight:450;margin-top:3px}
+#overview b{font-size:20px;display:block;margin:4px 0}
+#botSum{font-size:34px;margin:12px 0;color:#ffdd85;font-weight:800}
+.income{color:#7fe4ba}button:disabled{opacity:.52}#walletBox{background:linear-gradient(140deg,#28234b,#1b1b2b)}
+#board .row h1{font-size:22px}#board .buttons button{padding:9px;font-size:14px}
+#stats .stat{padding:12px}.stat strong{font-size:21px}
+#ownerDialog{max-width:380px}#ownerDialog button{width:100%;margin-top:12px}
+#cancel14{background:none}.entry>div{flex:1;min-width:120px}
+@media(max-width:440px){header{margin-bottom:18px}#board h1{font-size:20px}.row .buttons{gap:4px}#login{margin:4vh auto}}
 </style></head>
 <body>
 <header><div><span class="badge">✦</span>Gift Battle</div><a id="back" href="/">← К игре</a></header>
 <section id="login"><h1>Панель администратора</h1><p id="scope"></p><form id="credentials"><label>Пароль<input required type="password" maxlength="256" id="password" autocomplete="current-password"></label><button class="main">Войти</button></form></section>
 <main hidden id="board"><div class="row"><h1>Управление</h1><div class="buttons"><button id="refresh">Обновить</button><button id="exit">Выйти</button></div></div>
-<p id="info"></p><div id="stats"></div><div class="columns"><section><h2>Игроки</h2>
+<p id="info"></p><div id="overview" hidden>
+<button data-tab="people">Игроки<b id="peopleCount"></b><small>Профили и балансы</small></button>
+<button data-tab="payments">Пополнения<b id="totalPaid"></b><small id="paidSummary"></small></button>
+<button data-tab="wallet">Звёзды бота · Вывод владельцу →</button>
+<button data-tab="controls">Игры и кейсы</button><button data-tab="journal">Журнал</button>
+</div>
+<section data-pane="payments" hidden><h2>Пополнения</h2><div id="receipts"></div><div class="buttons"><button id="newer">← Новее</button><button id="older">Раньше →</button></div></section>
+<section data-pane="wallet" hidden id="walletBox">
+<div class="row"><b>Баланс бота</b><button id="checkStars">Обновить</button></div><div id="botSum">—</div><p id="reserved"></p>
+<button class="main" disabled id="transfer14">Вывести владельцу</button>
+<button class="main" hidden id="resume">Повторить перевод</button>
+<p style="margin:15px 0">Mechagram отправит звёзды создателю бота. Оставь запас на выплаты игрокам и возвраты.</p><div id="sent"></div></section>
+<div id="stats" data-pane="people"></div><div><section data-pane="people"><h2>Игроки</h2>
 <form id="search"><input aria-label="ID игрока" type="search" inputmode="numeric" placeholder="Поиск по ID" maxlength="18" pattern="[0-9]*" id="query"><button>Найти</button></form><div id="players"></div><small id="limit"></small>
-</section><section><h2>Игры и кейсы</h2><p>Нажми на статус, чтобы изменить доступ.</p><div id="modes"></div></section></div>
-<section><h2>Журнал изменений</h2><div id="log"></div></section></main>
+<div class="buttons"><button hidden id="prevPlayers">← Назад</button><button hidden id="nextPlayers">Далее →</button></div></section><section data-pane="controls"><h2>Игры и кейсы</h2><p>Нажми на статус, чтобы изменить доступ.</p><div id="modes"></div></section></div>
+<section data-pane="journal"><h2>Журнал изменений</h2><div id="log"></div></section></main>
+<dialog id="ownerDialog"><h2>Вывод владельцу</h2><form id="input14"><p id="limit14"></p><label>Сумма в звёздах<input id="sum14" required type="number" step="1" min="1" inputmode="numeric"></label><button class="main">Продолжить</button></form>
+<div id="confirm14" hidden><p id="review14"></p><button class="main" id="send14">Подтвердить перевод</button></div><button id="cancel14">Отмена</button></dialog>
 <dialog id="edit"><form id="adjust"><h2 id="who"></h2><p id="funds"></p>
 <label>Действие<select id="sign"><option value="1">Начислить</option><option value="-1">Списать</option></select></label>
 <label>Сумма в игровых звёздах<input id="amount" type="number" min="1" max="1000000" required inputmode="numeric"></label>
@@ -44,12 +72,115 @@ $('info').textContent=$('scope').textContent=demo?'Данные текущей �
 let token='',busy=false,timer,selected,demoKey=''
 try{demoKey=sessionStorage.getItem('giftDemo')||''}catch{}
 const ref=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+const embedded=window.parent!==window
+let page=0,playerPage=0,current='people',available=null,attempt=null,held=0
+function switchPane(id){
+ current=id
+ for(const el of document.querySelectorAll('[data-pane]'))el.hidden=el.dataset.pane!==id
+ for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',el.dataset.tab===id)
+}
+function fmt(n){return n.toLocaleString('ru-RU')+' ⭐'}
+function date14(s){return s?new Date(s.replace(' ','T')+'Z').toLocaleString('ru-RU'):'Время не указано'}
+function money(data){
+ if(!embedded)return
+ $('overview').hidden=false
+ held=data.reserved
+ const [people,count,total]=data.paymentTotals
+ $('paidSummary').textContent='Игроков '+people+' · Платежей '+count
+ $('totalPaid').textContent=fmt(total)
+ $('reserved').textContent='Заявки игроков в ожидании · '+fmt(held)
+ $('receipts').replaceChildren()
+ if(!data.payments.length)$('receipts').append(node('p','Подтверждённых пополнений пока нет.'))
+ for(const item of data.payments){
+   const line=node('div','','row entry'),person=node('div','')
+   person.append(node('b',item.nick||'Игрок'),node('small','ID '+item.uid),node('small',date14(item.paid)))
+   line.append(person,node('b','+'+fmt(item.amount),'income'));$('receipts').append(line)
+ }
+ page=data.page
+ $('older').hidden=(page+1)*20>=count
+ $('newer').hidden=!page
+ $('sent').replaceChildren()
+ for(const x of data.transfers){
+   const line=node('div','','log')
+   line.append(node('b',fmt(x.amount)+' · '+({paid:'Выплачено',pending:'Ожидает проверки',rejected:'Отклонено'})[x.state]),node('small',date14(x.created)+(x.owner?' · ID '+x.owner:'')))
+   $('sent').append(line)
+ }
+ attempt=data.pending
+ $('transfer14').hidden=!!attempt
+ $('resume').hidden=!attempt
+ if(attempt)$('resume').textContent='Повторить перевод · '+fmt(attempt.amount)
+ $('prevPlayers').hidden=!data.playerPage
+ $('nextPlayers').hidden=!data.morePlayers
+ playerPage=data.playerPage
+ switchPane(current)
+}
+async function checkStars(){
+ $('botSum').textContent='Проверяем…'
+ $('transfer14').disabled=true
+ available=null
+ try{
+  available=(await request('stars')).amount
+  $('botSum').textContent=fmt(available)
+  $('transfer14').disabled=!available
+ }catch(e){$('botSum').textContent='Нет данных';throw e}
+}
+async function submit14(){
+ if(!attempt)return
+ const operation=attempt
+ $('transfer14').hidden=true
+ $('resume').hidden=false
+ $('resume').textContent='Повторить перевод · '+fmt(operation.amount)
+ let result
+ try{result=await request('withdrawOwner',{ref:operation.ref,amount:operation.amount,confirmed:true})}
+ catch(e){if(token)render(await request('view'));throw e}
+ render(await request('view'))
+ $('botSum').textContent=fmt(result.remaining)
+ available=result.remaining
+ $('transfer14').disabled=!available
+ note('Владельцу ID '+result.owner+' переведено '+fmt(result.amount))
+}
+$('checkStars').onclick=()=>task(checkStars)
+$('transfer14').onclick=()=>{
+ if(!available||attempt||busy)return
+ $('sum14').max=available;$('sum14').value=''
+ $('limit14').textContent='На счёте '+fmt(available)+' · Заявки игроков '+fmt(held)
+ $('confirm14').hidden=true;$('input14').hidden=false
+ $('ownerDialog').showModal()
+}
+$('cancel14').onclick=()=>$('ownerDialog').close()
+$('input14').onsubmit=e=>{
+ e.preventDefault()
+ const n=$('sum14').valueAsNumber
+ if(!Number.isSafeInteger(n)||n<1||n>available)return
+ attempt={amount:n,ref:ref()}
+ $('input14').hidden=true;$('confirm14').hidden=false
+ $('review14').textContent='Перевести '+fmt(n)+' на личный счёт создателя бота в Mechagram? Останется '+fmt(available-n)+'.'+(available-n<held?' Остатка не хватит на все заявки игроков.':'')
+}
+$('ownerDialog').onclose=()=>{if(!$('confirm14').hidden&&!$('resume').hidden)return;attempt=null}
+$('send14').onclick=()=>task(async()=>{$('ownerDialog').close();await submit14()})
+$('resume').onclick=()=>{if(attempt&&confirm('Повторить запрос на '+fmt(attempt.amount)+' с тем же номером? Если первый перевод не прошёл, звёзды будут отправлены владельцу.'))task(submit14)}
+$('older').onclick=()=>{page++;$('refresh').click()}
+$('newer').onclick=()=>{page=Math.max(0,page-1);$('refresh').click()}
+$('prevPlayers').onclick=()=>{playerPage=Math.max(0,playerPage-1);$('refresh').click()}
+$('nextPlayers').onclick=()=>{playerPage++;$('refresh').click()}
+for(const el of document.querySelectorAll('[data-tab]'))el.onclick=()=>{
+ switchPane(el.dataset.tab)
+ if(current==='wallet')task(checkStars)
+}
+if(embedded){
+ $('back').hidden=true
+ $('back').onclick=e=>{e.preventDefault();parent.document.getElementById('panel14').close()}
+ $('scope').textContent='Введи пароль администратора'
+ $('info').hidden=true
+}
+
 function note(msg){clearTimeout(timer);$('notice').textContent=msg;timer=setTimeout(()=>$('notice').textContent='',4500)}
-function lock(){token='';$('board').hidden=true;$('login').hidden=false;$('edit').close();$('query').value='';$('credentials').reset();for(let id of ['players','stats','log','modes'])$(id).replaceChildren()}
+function lock(){token='';available=null;attempt=null;page=playerPage=0;current='people';$('ownerDialog').close();$('receipts').replaceChildren();$('sent').replaceChildren();$('botSum').textContent='—';$('board').hidden=true;$('login').hidden=false;$('edit').close();$('query').value='';$('credentials').reset();for(let id of ['players','stats','log','modes'])$(id).replaceChildren()}
 async function request(op,other={}){
  const headers={'Content-Type':'application/json'}
  if(token)headers['X-GB-Session']='Bearer '+token
- const r=await fetch('/api/admin',{method:'POST',headers,body:JSON.stringify({op,demoKey,search:$('query').value,...other})})
+ const params={op,demoKey,search:$('query').value,page,playerPage,...other}
+ const r=await fetch(embedded?'/api/owner':'/api/admin',{method:'POST',headers,body:embedded?parent.payload(params):JSON.stringify(params)})
  const data=await r.json()
  if(r.status===401||r.status===409)lock()
  if(!r.ok)throw Error(data.error||'Ошибка запроса')
@@ -72,21 +203,22 @@ function row(name,button,action,style=''){
  b.onclick=action;line.append(name,b);return line
 }
 function render(data){
- $('login').hidden=true;$('board').hidden=false
+ money(data);$('peopleCount').textContent=data.totals[0];$('login').hidden=true;$('board').hidden=false
  for(let id of ['players','stats','log','modes'])$(id).replaceChildren()
  data.totals.forEach((v,i)=>{
+ if(embedded&&i===0){$('stats').style.gridTemplateColumns='repeat(3,minmax(0,1fr))';return}
  const el=node('div','','stat')
  el.append(node('small',['Игроков','На счетах, ⭐','Раундов игроков','Открытых батлов'][i]),node('strong',v.toLocaleString('ru-RU')))
  $('stats').append(el)
  })
  for(const p of data.players){
  const name=node('div','')
- name.append(node('b','ID '+p.uid+' · '+p.balance+' ⭐'),node('br',''),node('small','Раундов · '+p.rounds))
+ name.append(node('b',p.nick||'Игрок'),node('small','ID '+p.uid),node('small',fmt(p.balance)+' · Раундов '+p.rounds))
  $('players').append(row(name,'Баланс',()=>{
  selected=p;$('adjust').reset();$('warn').textContent='';$('who').textContent='Баланс · ID '+p.uid;$('funds').textContent='Сейчас '+p.balance+' ⭐';$('edit').showModal()
  }))
  }
- $('limit').textContent=data.players.length===50?'Показаны первые 50. Уточни ID.':data.players.length?'':'Игроки не найдены.'
+ $('limit').textContent=data.players.length?'':'Игроки не найдены.'
  for(const [mode,label] of Object.entries(data.modes)){
  const off=data.disabled.includes(mode)
  $('modes').append(row(node('span',label),off?'На паузе':'Доступно',()=>{
@@ -102,8 +234,8 @@ $('credentials').onsubmit=e=>{e.preventDefault();task(async()=>{
  render(await request('view'))
 })}
 $('exit').onclick=()=>task(async()=>{try{await request('logout')}finally{lock()}})
-$('refresh').onclick=()=>task(async()=>render(await request('view')))
-$('search').onsubmit=e=>{e.preventDefault();$('refresh').click()}
+$('refresh').onclick=()=>task(async()=>{render(await request('view'));if(embedded&&current==='wallet')await checkStars()})
+$('search').onsubmit=e=>{e.preventDefault();playerPage=0;$('refresh').click()}
 $('cancel').onclick=()=>$('edit').close()
 $('adjust').onsubmit=e=>{e.preventDefault();task(async()=>{
  const amount=+$('amount').value*+$('sign').value,reason=$('reason').value.trim(),uid=selected.uid

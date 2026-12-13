@@ -12,6 +12,8 @@ from http.client import HTTPException
 from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer
 
+import admin
+import treasury
 from accounts import authenticate, feed, register, reserve
 from bot import Bot, RemoteError, play
 from demo import ROOT, Handler, snapshot
@@ -138,6 +140,29 @@ class Web(Handler):
     def resolve(self, req):
         return "bot", self.game
 
+    def owner(self, req, user):
+        if not self.server.token or not os.getenv("GB_ADMIN_HASH"):
+            raise PermissionError
+        uid = user["id"]
+        if os.getenv("GB_ADMIN_ID") and str(uid) != os.getenv("GB_ADMIN_ID"):
+            raise PermissionError
+        g = self.game
+        status, data = self.access.check(
+            req, self.headers.get("X-GB-Session", ""), "owner", str(uid)
+        )
+        if data is not None:
+            return self.reply(status, data)
+        op = req.get("op")
+        if op == "stars":
+            return self.reply(
+                200, {"amount": treasury.amount_of(self.server.api.call("getMyStarBalance"))}
+            )
+        if op == "withdrawOwner":
+            return self.reply(200, treasury.withdraw(g, self.server.api, uid, req))
+        if op != "view":
+            admin.change(g, req)
+        self.reply(200, {**admin.snapshot(g, req), **treasury.summary(g, req)})
+
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/health":
@@ -150,6 +175,8 @@ class Web(Handler):
                     '<script src="https://telegram.org/js/telegram-web-app.js"></script><script src="/art.js">',
                 )
             return self.reply(200, page.encode(), "text/html; charset=utf-8")
+        if path == "/admin" and os.getenv("GB_ADMIN_HASH") and self.server.token:
+            return admin.AdminHandler.do_GET(self)
         if path == "/admin" and not os.getenv("GB_ADMIN_FILE"):
             return self.send_error(404)
         return super().do_GET()
@@ -158,7 +185,7 @@ class Web(Handler):
         try:
             self.connection.settimeout(12)
             if (
-                self.path not in ("/play", "/api/admin")
+                self.path not in ("/play", "/api/admin", "/api/owner")
                 or self.headers.get("Content-Type") != "application/json"
             ):
                 raise ValueError
@@ -186,12 +213,20 @@ class Web(Handler):
                     uid = int(hashlib.sha256(raw.encode()).hexdigest()[:12], 16) + 1
                     user = {"id": uid, "first_name": "Гость " + str(uid)[-5:]}
                     g.credit_confirmed(uid, 100, f"guest:{uid}")
+                if self.path == "/api/owner":
+                    return self.owner(req, user)
                 bot = Bot(g, self.server.api)
                 result = handle(bot, user, req, not token)
                 if token and not req.get("cmd"):
                     bot.clear_greetings(user["id"])
                     if ticket:
                         result["access"] = ticket
+                if "me" in result:
+                    result["adminEnabled"] = bool(
+                        token
+                        and os.getenv("GB_ADMIN_HASH")
+                        and os.getenv("GB_ADMIN_ID", str(user["id"])) == str(user["id"])
+                    )
                 if result.get("show"):
                     result["serverTime"] = g.clock()
                 self.reply(200, result)
@@ -205,6 +240,8 @@ class Web(Handler):
             self.reply(503, {"error": "Проверь историю операций перед повтором."})
 
     def end_headers(self):
+        if self.path == "/admin":
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
         if hasattr(self, "visitor"):
             self.send_header(
                 "Set-Cookie",

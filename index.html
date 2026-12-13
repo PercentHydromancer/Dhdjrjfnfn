@@ -409,6 +409,41 @@ dialog.spin9{width:min(94vw,630px);text-align:center;padding:15px}
 .dual9 canvas{height:clamp(154px,28vh,275px);object-fit:contain;background:linear-gradient(#12111f,#27213f,#12111f)}
 .dual9 .label9{font-size:clamp(12px,3vw,15px);padding:6px 1px}
 @media(max-height:700px){.dual9 canvas{height:22vh}.pair13 .face9{width:40px;height:40px}.spin9 .vs9{padding:4px 0}}
+
+#panel14{padding:0;width:100vw;max-width:none;height:100dvh;max-height:none;inset:0;border:0;border-radius:0;background:#101117}
+#panel14 iframe{width:100%;height:100%;border:0;display:block}
+#panel14[open]{display:flex;flex-direction:column}
+#panel14 .close14{border-radius:0;min-height:44px;background:#1a1926;color:#cbbaff;justify-content:flex-start;padding:12px 18px}
+#panel14 iframe{min-height:0;flex:1}
+#live:has(#liveTrack[data-first="0"]){display:none}
+.caseTools{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:15px 0}
+.caseTools .quantity9{width:51%;max-width:230px;margin:0;padding:4px;background:#1c1c29;border-radius:14px}
+.quantity9 button{min-height:39px;font-size:15px;background:transparent}
+.caseTools>button{padding:0 12px;min-height:46px;color:#cbb8ff;background:#262039;font-size:14px;border-radius:14px}
+.caseTools>button[aria-pressed=true]{background:#6744c5;color:white}
+.caseTools .quantity9 button[aria-pressed=true]{background:#7953d9;color:white}
+.titlebar .bag14{background:none;color:#c8afff;font-size:14px;padding:10px 0}
+.case .details .primary{min-height:44px;font-size:14px}
+.case .odds{min-height:36px;padding:5px 8px}
+.case .desc{margin:0 0 7px}
+.case .art .chest9{width:78%}
+.case .details .fund14{background:#33284c;color:#eadfff}
+#app .adminLink{background:#29223c;border:1px solid #4f3a75;padding:15px 16px;width:100%;margin-top:16px;border-radius:16px;color:#dfcfff;justify-content:space-between}
+#app .adminLink span{font-size:21px}
+#app .gameList{gap:9px}
+#app .gameList button{padding:10px 14px;min-height:73px}
+#app .gameList button:is([data-act=duel],[data-act=crash]){order:-1}
+#app .gameList button[data-act=duel]{order:-2;background:linear-gradient(115deg,#492881,#201a32)}
+#app .gameList .gameIcon,#app .gameList .rocket,#app .gameList .tiny9{width:49px;flex-shrink:0}
+#app .gameList .tiny9 span{display:none}
+.profileCard .sunset{aspect-ratio:3.1}
+#app .stats{margin-top:12px;padding-top:12px}
+#app .bagBtn{margin-top:12px}
+#app .bagBtn .gameIcon{width:44px}
+#app .gameList button small{font-size:13px}
+#app .adminLink:focus-visible,button:focus-visible{outline:2px solid #c7b1ff;outline-offset:2px}
+@media(max-width:770px){nav button[aria-current=page]{background:#29223c}nav button{min-height:52px}main{padding-top:16px}#app .gameList button{min-height:68px}#app .gameList{margin-top:12px}}
+@media(max-width:360px){.case .details .primary{font-size:12px}.caseTools>button{font-size:13px;padding:0 9px}.case .odds{font-size:11px;padding:3px}.case h2{font-size:15px}}
 </style></head>
 <body>
 <header><div class="wrap top">
@@ -420,6 +455,7 @@ dialog.spin9{width:min(94vw,630px);text-align:center;padding:15px}
 <aside id="live" hidden><strong>LIVE</strong><div id="liveTrack"></div></aside><main id="app" tabindex="-1" style="outline:none"></main>
 <footer><span class="status9" id="status9"></span><a href="/gift-battle.zip" download>Скачать исходники <span id="download"></span></a></footer>
 </div>
+<dialog id="panel14" aria-label="Панель администратора"><button class="close14" type="button">‹ Настройки</button></dialog>
 <dialog id="welcome" aria-labelledby="welcomeTitle">
 <img width="1672" height="941" alt="Gift Battle" data-src="/media/welcome.png">
 <section><h2 id="welcomeTitle">Добро пожаловать!</h2>
@@ -441,7 +477,7 @@ const icons={
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5M12 17v.1',
  chart:'M4 19V9M12 19V4M20 19v-6',download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5'}
 const svg=i=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'
-const titles={profile:'Профиль',cases:'Кейсы',games:'Игры',settings:'Настройки'}
+const titles={cases:'Кейсы',games:'Игры',profile:'Профиль',settings:'Настройки'}
 const star=v=>'<span class="coin">'+v+'<canvas data-star width="56" height="56" aria-label="звёзд"></canvas></span>'
 function paint(){
  all('[data-star]').forEach(c=>Art.gem(c.getContext('2d'),28,27,26,.1))
@@ -525,7 +561,7 @@ function live(items){
 }
 let watching=false
 async function watch(){
- if(watching||busy||document.hidden||!state?.me)return
+ if(watching||busy||document.hidden||!state?.me||$('#panel14').open)return
  watching=true
  const current=state
  try{
@@ -691,20 +727,22 @@ function many9(show,replay){
  })
 }
 
-function openButton(c){
+function quantityBar(){return '<div class="quantity9">'+[1,2,3].map(n=>'<button data-qty="'+n+'" aria-pressed="'+(quantity===n)+'">×'+n+'</button>').join('')+'</div>'
+}
+function openButton(c,inside=false){
  const qty=quantity,cost=c.cost*qty
- const selector='<div class="quantity9">'+[1,2,3].map(n=>'<button data-qty="'+n+'" aria-pressed="'+(qty===n)+'">×'+n+'</button>').join('')+'</div>'
  if(paused('case'+c.id))return '<button class="primary pause" disabled>На паузе</button>'
- return selector+spend('Открыть за '+star(cost),'/case '+c.id+(qty===1?'':' '+qty),cost)
+ if(!inside&&cost>balance())return act('Пополнить · '+star(cost),'fund','primary fund14')
+ return (inside?quantityBar():'')+spend((inside?'Открыть за ':'Открыть · ')+star(cost),'/case '+c.id+(qty===1?'':' '+qty),cost)
 }
 function cases(){
- let html='<div class="titlebar"><h1>Кейсы</h1>'+act(svg('help')+'Как играть','help','help')+'</div><p class="intro">Открой кейс и забери подарок в инвентарь.</p>'
- html+='<div class="chips">'+act('Все','allCases')+act('По балансу','affordable')+act('Инвентарь · '+state.items.length+' →','collection','albumlink')+'</div><div class="cases">'
+ let html='<div class="titlebar"><h1>Кейсы</h1>'+act('Инвентарь · '+state.items.length+' ›','collection','bag14')+'</div>'
+ html+='<div class="caseTools">'+quantityBar()+act('По балансу','affordable')+act(svg('help'),'help','help')+'</div><div class="cases">'
  const list=[...state.cases].sort((a,b)=>a.cost-b.cost).filter(c=>!affordable||c.cost*quantity<=balance()&&!paused('case'+c.id))
  for(const c of list){
   const tone=['#8046ed','#187ee6','#c87d23','#0c9d6f','#dc4d15','#da79ff'][c.id-1],num=[1,2,3,0,4,5][c.id-1]
   html+='<article class="case '+(paused('case'+c.id)?'off':'')+'" style="--glow:'+tone+'4d;--light:'+tone+'12">'+
-   '<button class="art" data-act="odds'+c.id+'" aria-label="Призы кейса «'+c.name+'»">'+cover9(c.id)+''+(c.cost>balance()?'<span class="price">'+star(c.cost)+'</span>':'')+'</button><div class="details"><div class="desc"><div class="row"><h2>'+c.name+'</h2>'+act(svg('chart')+'Шансы','odds'+c.id,'odds')+'</div><div class="dim">От '+c.drops[0].value+' до '+star(c.drops.at(-1).value)+'</div></div>'+openButton(c)+'</div></article>'
+   '<button class="art" data-act="odds'+c.id+'" aria-label="Призы кейса «'+c.name+'»">'+cover9(c.id)+''+'</button><div class="details"><div class="desc"><div class="row"><h2>'+c.name+'</h2>'+act(svg('chart')+'Шансы','odds'+c.id,'odds')+'</div></div>'+openButton(c)+'</div></article>'
  }
  html+='</div>'
  if(!list.length)html+='<section class="box">Нет доступных кейсов. '+act('Показать все','allCases','muted')+'</section>'
@@ -717,13 +755,13 @@ function cases(){
   html+='</div></section>'
  }
  app.innerHTML=html
- $('[data-act=allCases]').setAttribute('aria-pressed',!affordable)
+ $('.caseTools .help').setAttribute('aria-label','Как открыть кейс')
  $('[data-act=affordable]').setAttribute('aria-pressed',affordable)
 }
 function odds(id){
  modal.dataset.case=id
  const c=state.cases[id-1]
- popup('Кейс «'+c.name+'»','<p>За кейс — один подарок. Цена обмена и шанс.</p><div class="tiles">'+c.drops.map((d,i)=>'<div class="tile">'+figure(i)+'<small>'+state.album[i].name+'</small><b>'+d.value+'</b><small>'+d.chance+'%</small></div>').join('')+'</div>'+openButton(c))
+ popup('Кейс «'+c.name+'»','<p>За кейс — один подарок. Цена обмена и шанс.</p><div class="tiles">'+c.drops.map((d,i)=>'<div class="tile">'+figure(i)+'<small>'+state.album[i].name+'</small><b>'+d.value+'</b><small>'+d.chance+'%</small></div>').join('')+'</div>'+openButton(c,true))
  modal.classList.add('oddsDialog')
  modal.scrollTop=0
 }
@@ -992,8 +1030,20 @@ function settings(){
  if(state.me){
   $('#nickname').parentElement.remove()
   $('[data-act=reset]').parentElement.remove()
-  $('.adminLink').hidden=true
-  $('.adminLink').style.display='none'
+  const old=$('.adminLink')
+  if(state.adminEnabled){
+   const entry=document.createElement('button')
+   entry.className='adminLink line';entry.innerHTML='Панель администратора <span>›</span>'
+   old.closest('section').after(entry)
+   entry.onclick=()=>{
+    const panel=$('#panel14'),frame=document.createElement('iframe')
+    frame.title='Управление Gift Battle';frame.src='/admin'
+    panel.append(frame);panel.showModal()
+    panel.querySelector('button').onclick=()=>panel.close()
+    panel.onclose=()=>{frame.remove();send()}
+   }
+  }
+  old.remove()
   $('.box .intro').textContent=state.guest?'Гостевой профиль привязан к этому браузеру. Для оплаты и вывода открой игру через бота Mechagram.':'Игровой профиль привязан к Mechagram. В ленте видны ник и подарки. По вопросам выплат напиши @caude.'
  }
  if(!state.me)$('#nickname').value=pref('nick'+uid,uid===1?'Макс':'Лёва')
@@ -1007,6 +1057,7 @@ function render(){
  $('#wallet').innerHTML=star(balance())+'<span class="add">'+svg('plus')+'</span>'
  $('#wallet').setAttribute('aria-label','Баланс '+balance()+' звёзд. Пополнить')
  $('#status9').textContent='Gift Battle'
+ $('#live').hidden=!state.me||!(tab==='cases'||(tab==='games'&&!gameOpen))
  ;({cases,profile,settings,games})[tab]()
  if(speed==='off'&&(tab==='cases'||tab==='games')){
   const hint=document.createElement('div')
@@ -1170,7 +1221,7 @@ document.addEventListener('click',e=>{
   quantity=+d.qty
   if(modal.open){
    const id=+$('#modal [data-cmd^="/case "]')?.dataset.cmd.split(' ')[1]||+modal.dataset.case
-   const y=modal.scrollTop;odds(id);modal.scrollTop=y
+   const y=modal.scrollTop;render();odds(id);modal.scrollTop=y
   }else render()
   return
  }
@@ -1199,7 +1250,7 @@ document.addEventListener('click',e=>{
  if(a==='newest'||a==='expensive')sortValue=a==='expensive'
  if(a?.startsWith('sellItem'))return approve(+a.slice(8),0)
  if(d.up)return approve(+d.up,+d.factor)
- if(a==='affordable'||a==='allCases')affordable=a==='affordable'
+ if(a==='affordable'||a==='allCases')affordable=a==='affordable'&&!affordable
  if(a==='backToCases'){modal.close();tab='cases';window.scrollTo(0,0)}
  if(Object.hasOwn(gameNames,a)){mode=a;gameOpen=true;window.scrollTo(0,0)}
  if(d.figure!==undefined)return inspect(+d.figure)
